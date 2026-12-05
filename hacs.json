@@ -1,8 +1,8 @@
 {
-  "name": "MB-CAP OpenWeather Publisher",
+  "name": "OpenWeather Publisher",
   "homeassistant": "2024.1.0",
   "render_readme": true,
   "domains": [
-    "mbcap_openweather"
+    "openweather_publisher"
   ]
 }

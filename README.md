@@ -3,7 +3,12 @@
 <p align="center">Publish selected Home Assistant weather-station measurements to OpenWeather Weather Stations API 3.0.</p>
 
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/)
-[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](https://github.com/Kukun7610/OpenWeather_Publisher/releases)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/Kukun7610/OpenWeather_Publisher/releases)
+
+## What's new in 1.4.0
+
+- Renamed the Home Assistant integration domain and package folder from `mbcap_openweather` to `openweather_publisher`. The displayed name remains **OpenWeather Publisher**.
+- Updated HACS metadata and installation paths to use the new domain.
 
 ## What's new in 1.3.0
 
@@ -62,14 +67,20 @@ UV index, solar radiation, sunshine duration, sunrise and sunset are not include
 3. Install **OpenWeather Publisher** and restart Home Assistant.
 4. Add it under **Settings → Devices & services → Add integration**.
 
-## Upgrade from 1.2.0
+## Upgrade from 1.3.0 (domain rename)
 
-1. Back up the existing `custom_components/mbcap_openweather` folder.
-2. Replace it with the folder from this release. Keep the folder name `mbcap_openweather`.
+Version 1.4.0 changes the internal Home Assistant domain from `mbcap_openweather` to `openweather_publisher`. Home Assistant treats these as different integrations; it does not automatically transfer config entries between domains.
+
+Before upgrading, record your API key, station name, coordinates, altitude, selected sensor entities, and publishing interval. Keep your existing station ID: the setup flow should find the station by its external ID when you use the same station name.
+
+1. Back up the existing `custom_components/mbcap_openweather` folder and your Home Assistant configuration.
+2. Install the new folder `custom_components/openweather_publisher` from this release.
 3. Restart Home Assistant.
-4. Open the integration and inspect **Upload status**.
+4. Add **OpenWeather Publisher** again under **Settings → Devices & services → Add integration**. Enter your existing station name and location details, then select your sensors. Use the same station name so the integration can look up the already registered station.
+5. Confirm the new integration reports a successful upload.
+6. Only after confirming it works, remove the old **MB-CAP OpenWeather** config entry and its old `custom_components/mbcap_openweather` folder.
 
-The internal domain remains `mbcap_openweather` to preserve existing config entries and entity/device association. Do not delete and re-add the integration just to upgrade. Existing API key, station ID, and sensor selections are retained.
+Because the domain changed, existing config entries, options, and entity registry identifiers are not automatically migrated. You may see new diagnostic entity IDs. Do not delete the old integration until the new one has successfully uploaded.
 
 ## Troubleshooting
 
@@ -92,7 +103,7 @@ Enter the API key only in Home Assistant. Never commit it to GitHub, paste it in
 hacs.json
 README.md
 logo.png
-custom_components/mbcap_openweather/
+custom_components/openweather_publisher/
   __init__.py  api.py  config_flow.py  const.py  manifest.json  sensor.py
   brand/icon.png  brand/logo.png
   translations/en.json

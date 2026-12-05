@@ -1,7 +1,7 @@
 """Constants for OpenWeather Publisher."""
 from datetime import timedelta
 
-DOMAIN = "mbcap_openweather"
+DOMAIN = "openweather_publisher"
 NAME = "OpenWeather Publisher"
 DEFAULT_STATION_NAME = "MB-CAP Weather Station"
 DEFAULT_TEMP_ENTITY = "sensor.ambient_temperature"
