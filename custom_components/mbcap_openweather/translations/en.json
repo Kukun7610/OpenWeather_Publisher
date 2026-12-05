@@ -2,17 +2,31 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect MB-CAP Weather Station",
-        "description": "Enter your OpenWeather Weather Stations API key and station location. The integration registers the station if it does not already exist, then publishes your Home Assistant temperature and humidity sensors.",
+        "title": "Connect OpenWeather Publisher",
+        "description": "Connect your OpenWeather Weather Stations API 3.0 account, register a station, and map any available Home Assistant sensors. All measurement selections are optional.",
         "data": {
           "api_key": "OpenWeather API key",
           "station_name": "Station name",
           "latitude": "Latitude",
           "longitude": "Longitude",
           "altitude": "Altitude (metres)",
-          "temperature_entity": "Temperature entity",
-          "humidity_entity": "Humidity entity",
-          "interval": "Publishing interval (minutes)"
+          "interval": "Publishing interval (minutes)",
+          "temperature": "Air temperature (\u00b0C)",
+          "humidity": "Relative humidity (%)",
+          "wind_speed": "Wind speed (m/s)",
+          "wind_gust": "Wind gust (m/s)",
+          "wind_deg": "Wind direction (\u00b0)",
+          "pressure": "Atmospheric pressure (hPa)",
+          "rain_1h": "Rainfall \u2013 last hour (mm)",
+          "rain_6h": "Rainfall \u2013 last 6 hours (mm)",
+          "rain_24h": "Rainfall \u2013 last 24 hours (mm)",
+          "snow_1h": "Snowfall \u2013 last hour (mm)",
+          "snow_6h": "Snowfall \u2013 last 6 hours (mm)",
+          "snow_24h": "Snowfall \u2013 last 24 hours (mm)",
+          "dew_point": "Dew point (\u00b0C)",
+          "humidex": "Humidex (\u00b0C)",
+          "heat_index": "Heat index (\u00b0C)",
+          "visibility_distance": "Visibility distance (km)"
         }
       }
     },
@@ -24,6 +38,33 @@
     },
     "abort": {
       "already_configured": "This publisher is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Choose published sensors",
+        "description": "Select a Home Assistant entity for each measurement you want to upload. All mappings are optional; unselected or unavailable sensors are omitted.",
+        "data": {
+          "interval": "Publishing interval (minutes)",
+          "temperature": "Air temperature (\u00b0C)",
+          "humidity": "Relative humidity (%)",
+          "wind_speed": "Wind speed (m/s)",
+          "wind_gust": "Wind gust (m/s)",
+          "wind_deg": "Wind direction (\u00b0)",
+          "pressure": "Atmospheric pressure (hPa)",
+          "rain_1h": "Rainfall \u2013 last hour (mm)",
+          "rain_6h": "Rainfall \u2013 last 6 hours (mm)",
+          "rain_24h": "Rainfall \u2013 last 24 hours (mm)",
+          "snow_1h": "Snowfall \u2013 last hour (mm)",
+          "snow_6h": "Snowfall \u2013 last 6 hours (mm)",
+          "snow_24h": "Snowfall \u2013 last 24 hours (mm)",
+          "dew_point": "Dew point (\u00b0C)",
+          "humidex": "Humidex (\u00b0C)",
+          "heat_index": "Heat index (\u00b0C)",
+          "visibility_distance": "Visibility distance (km)"
+        }
+      }
     }
   }
 }
