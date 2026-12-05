@@ -1,0 +1,10 @@
+{
+  "domain": "mbcap_openweather",
+  "name": "MB-CAP OpenWeather Publisher",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://openweathermap.org/api/stations",
+  "iot_class": "cloud_push",
+  "version": "1.0.0",
+  "requirements": []
+}

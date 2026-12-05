@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect MB-CAP Weather Station",
+        "description": "Enter your OpenWeather Weather Stations API key and station location. The integration registers the station if it does not already exist, then publishes your Home Assistant temperature and humidity sensors.",
+        "data": {
+          "api_key": "OpenWeather API key",
+          "station_name": "Station name",
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "altitude": "Altitude (metres)",
+          "temperature_entity": "Temperature entity",
+          "humidity_entity": "Humidity entity",
+          "interval": "Publishing interval (minutes)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth_or_access": "The API key was rejected or Weather Stations API access is not enabled for this account.",
+      "cannot_connect": "Could not communicate with OpenWeather. Check your internet connection and try again.",
+      "invalid_location": "Enter valid latitude, longitude and altitude values.",
+      "no_station_id": "OpenWeather did not return a station ID. Check your account access and try again."
+    },
+    "abort": {
+      "already_configured": "This publisher is already configured."
+    }
+  }
+}
