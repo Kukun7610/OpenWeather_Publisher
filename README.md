@@ -7,118 +7,240 @@
 
 ## What's new in 1.4.1
 
-- Fixed entity lookup to accept current and legacy temperature/humidity mapping keys.
-- Uses the configured JK-BMS ambient temperature and humidity entities as defaults for new setup.
-- Adds actionable diagnostics when no entities are configured or selected entities are missing, unavailable, or non-numeric.
-- Adds safe source-entity diagnostics to Home Assistant logs; API keys are never logged.
+- Improved entity lookup, including legacy configuration keys.
+- Added clearer diagnostics when an entity is missing, unavailable, or has an invalid value.
+- Added logging to show which entities and numeric readings are being processed.
+- Preserved the openweather_publisher integration domain and existing station configuration.
 
-## What's new in 1.4.0
+# 🌦️ OpenWeather Publisher
 
-- Renamed the Home Assistant integration domain and package folder from `mbcap_openweather` to `openweather_publisher`. The displayed name remains **OpenWeather Publisher**.
-- Updated HACS metadata and installation paths to use the new domain.
+**Publish your local weather station data from Home Assistant to OpenWeather Weather Stations API 3.0.**
 
-## What's new in 1.3.0
+OpenWeather Publisher is a custom integration for [Home Assistant](https://www.home-assistant.io/) that connects your local weather sensors to the [OpenWeather Weather Stations API 3.0](https://openweathermap.org/stations).
 
-- Measurement uploads explicitly send a top-level JSON array (`[measurement]`), matching the API format verified by a successful HTTP 204 upload test.
-- More useful API error details, including HTTP status and a safely truncated response body. API keys are never included in log messages.
-- Upload status and last-upload diagnostics now refresh immediately after each attempt.
-- Upload status attributes include last attempt, last HTTP status, last measurement values, selected source entities, and success/failure counters.
-- Station-list parsing supports OpenWeather's wrapped `{"value": [...], "Count": n}` response.
-- Failed uploads are retried automatically at the next configured interval.
+It allows you to select existing Home Assistant sensor entities, configure an automatic publishing interval, and transmit your local environmental measurements to your registered OpenWeather weather station.
 
-## Overview
+Whether your weather data comes from ESPHome, ESP32, DIY weather stations, or other Home Assistant-compatible sensors, OpenWeather Publisher provides a simple way to share your measurements with OpenWeather.
 
-OpenWeather Publisher maps Home Assistant sensor entities to supported OpenWeather Weather Stations API 3.0 measurement fields. Each field is optional: select only the sensors available at your station. Unselected, unavailable, or invalid values are omitted; a request is skipped if no valid measurement fields remain.
+---
 
-## Supported measurement fields
+## ✨ Features
 
-| API field | Description | Required unit |
+- **Flexible Sensor Selection** – Select your existing Home Assistant sensor entities.
+- **Automatic Publishing** – Automatically uploads measurements at a configurable interval.
+- **Multiple Weather Parameters** – Supports temperature, humidity, pressure, wind, rainfall, and other environmental measurements.
+- **OpenWeather API 3.0** – Integrates with the OpenWeather Weather Stations API.
+- **Upload Diagnostics** – Monitor publishing status, last upload time, errors, and upload statistics.
+- **Sensor Validation** – Checks sensor availability and validates measurement values before uploading.
+- **ESPHome Compatible** – Works with weather sensors exposed through ESPHome and Home Assistant.
+- **Configurable Integration** – Configure the API key, station, sensor entities, and publishing interval through Home Assistant.
+
+---
+
+## 📊 Supported Measurements
+
+| Measurement | API Field | Unit |
 |---|---|---|
-| `temperature` | Air temperature | °C |
-| `humidity` | Relative humidity | % |
-| `wind_speed` | Wind speed | m/s |
-| `wind_gust` | Maximum wind gust | m/s |
-| `wind_deg` | Wind direction | Degrees (0–360) |
-| `pressure` | Atmospheric pressure | hPa |
-| `rain_1h`, `rain_6h`, `rain_24h` | Rainfall accumulations | mm |
-| `snow_1h`, `snow_6h`, `snow_24h` | Snowfall accumulations | mm |
-| `dew_point` | Dew point | °C |
-| `humidex` | Humidex | °C |
-| `heat_index` | Heat index | °C |
-| `visibility_distance` | Visibility distance | km |
+| Air Temperature | `temperature` | °C |
+| Relative Humidity | `humidity` | % |
+| Wind Speed | `wind_speed` | m/s |
+| Wind Gust | `wind_gust` | m/s |
+| Wind Direction | `wind_deg` | ° |
+| Atmospheric Pressure | `pressure` | hPa |
+| Rainfall (1 hour) | `rain_1h` | mm |
+| Rainfall (6 hours) | `rain_6h` | mm |
+| Rainfall (24 hours) | `rain_24h` | mm |
+| Snowfall (1 hour) | `snow_1h` | mm |
+| Snowfall (6 hours) | `snow_6h` | mm |
+| Snowfall (24 hours) | `snow_24h` | mm |
+| Dew Point | `dew_point` | °C |
+| Humidex | `humidex` | °C |
+| Heat Index | `heat_index` | °C |
+| Visibility Distance | `visibility_distance` | km |
 
-UV index, solar radiation, sunshine duration, sunrise and sunset are not included as station measurement fields because they are not supported scalar fields in the Weather Stations measurement schema used by this integration. They may be available from other OpenWeather products, but those products are separate from station data ingestion.
+Only configured and valid sensor measurements are included in an upload.
 
-## Features
+---
 
-- Individual Home Assistant entity selector for every supported field.
-- All sensor mappings optional; configure only hardware you own.
-- Change mappings later from **Settings → Devices & services → OpenWeather Publisher → Configure**.
-- Publishing interval configurable from 1 to 1,440 minutes (default: 1 minute).
-- Numeric validation and omission of unavailable/invalid sensors.
-- Diagnostic entities: Upload status, Last successful upload, and Station ID.
-- Upload status attributes expose the last API status, error, attempted values, selected entities and upload counters.
-- Immediate first upload on integration setup, then periodic uploads.
+## 🏠 Example Setup
 
-## Requirements
+A typical installation can use:
 
-- Home Assistant 2024.1.0 or newer.
-- OpenWeather account with Weather Stations API 3.0 access.
-- Station coordinates and altitude.
-- Numeric Home Assistant sensor entities using the units listed above. The integration sends numeric values as-is and does not convert units.
+- ESP32 or ESP8266
+- ESPHome
+- DHT11, DHT22, BME280, or other compatible environmental sensors
+- Home Assistant
+- OpenWeather Weather Station account
 
-## HACS installation
+### Example Sensor Configuration
 
-1. Open **HACS → Integrations → ⋮ → Custom repositories**.
-2. Add `https://github.com/Kukun7610/OpenWeather_Publisher` and choose **Integration**.
-3. Install **OpenWeather Publisher** and restart Home Assistant.
-4. Add it under **Settings → Devices & services → Add integration**.
+| Parameter | Home Assistant Entity |
+|---|---|
+| Temperature | `sensor.temperature` |
+| Humidity | `sensor.humidity` |
+| Atmospheric Pressure | `sensor.am_pressure` |
+| Dew Point | `sensor.dew_point` |
+| Wind Direction | `sensor.wind_dir` |
+| UV Index | `sensor.uv_index` |
+| Wind Speed | `sensor.eind_spped` |
 
-## Upgrade from 1.3.0 (domain rename)
 
-Version 1.4.0 changes the internal Home Assistant domain from `mbcap_openweather` to `openweather_publisher`. Home Assistant treats these as different integrations; it does not automatically transfer config entries between domains.
+The integration reads the current sensor values directly from Home Assistant.
 
-Before upgrading, record your API key, station name, coordinates, altitude, selected sensor entities, and publishing interval. Keep your existing station ID: the setup flow should find the station by its external ID when you use the same station name.
+---
 
-1. Back up the existing `custom_components/mbcap_openweather` folder and your Home Assistant configuration.
-2. Install the new folder `custom_components/openweather_publisher` from this release.
-3. Restart Home Assistant.
-4. Add **OpenWeather Publisher** again under **Settings → Devices & services → Add integration**. Enter your existing station name and location details, then select your sensors. Use the same station name so the integration can look up the already registered station.
-5. Confirm the new integration reports a successful upload.
-6. Only after confirming it works, remove the old **MB-CAP OpenWeather** config entry and its old `custom_components/mbcap_openweather` folder.
+## 📦 Installation
 
-Because the domain changed, existing config entries, options, and entity registry identifiers are not automatically migrated. You may see new diagnostic entity IDs. Do not delete the old integration until the new one has successfully uploaded.
+### Manual Installation
 
-## Troubleshooting
-
-- **Upload status: Online - upload successful:** OpenWeather accepted the POST request.
-- **HTTP 400:** inspect `last_error`; the response body should explain the invalid field or payload.
-- **HTTP 401/403:** check the API key and Weather Stations API entitlement.
-- **No valid measurements:** select at least one available numeric sensor.
-- **Values rejected or incorrect:** verify units; wind speed must be m/s, pressure hPa, temperature °C, rainfall/snowfall mm.
-- **No new records visible:** check the successful-upload timestamp and the OpenWeather measurement query time range.
-
-The upload-status entity exposes `last_error`, `last_http_status`, `last_attempt`, `last_measurement`, `selected_entities`, `successful_uploads`, and `failed_uploads` as attributes.
-
-## Security
-
-Enter the API key only in Home Assistant. Never commit it to GitHub, paste it into chat, or include it in screenshots/logs. Revoke and replace any key that has been exposed.
-
-## Repository layout
+1. Download the latest release ZIP.
+2. Extract the archive.
+3. Copy the `openweather_publisher` directory into your Home Assistant configuration:
 
 ```text
-hacs.json
-README.md
-logo.png
-custom_components/openweather_publisher/
-  __init__.py  api.py  config_flow.py  const.py  manifest.json  sensor.py
-  brand/icon.png  brand/logo.png
-  translations/en.json
+/config/
+└── custom_components/
+    └── openweather_publisher/
+        ├── __init__.py
+        ├── api.py
+        ├── config_flow.py
+        ├── const.py
+        ├── manifest.json
+        ├── sensor.py
+        └── translations/
 ```
 
-## References
+4. Restart Home Assistant.
+5. Navigate to **Settings → Devices & Services**.
+6. Select **Add Integration**.
+7. Search for **OpenWeather Publisher**.
+8. Enter your OpenWeather API key and station details.
+9. Select your temperature and humidity sensor entities.
+10. Configure your publishing interval.
 
-- [OpenWeather Weather Stations API 3.0](https://openweathermap.org/api/stations)
-- [Home Assistant custom integrations](https://developers.home-assistant.io/docs/creating_integration_manifest/)
+---
 
-Community integration; not affiliated with OpenWeather or Home Assistant.
+## 🔑 OpenWeather API Setup
+
+1. Create an account at [OpenWeather](https://openweathermap.org/).
+2. Register a weather station using the Weather Stations API.
+3. Obtain your Station ID.
+4. Generate an API key with the required Weather Stations API access.
+5. Enter the credentials into OpenWeather Publisher.
+
+**Security:** Never publish your API key in GitHub repositories, screenshots, logs, or public discussions.
+
+---
+
+## ⏱️ Publishing Interval
+
+The integration supports configurable periodic publishing.
+
+Default interval:
+
+```text
+1 minute
+```
+
+At each publishing cycle, the integration:
+
+1. Reads the configured Home Assistant sensor entities.
+2. Checks whether the sensors are available.
+3. Validates their numerical values.
+4. Builds a measurement payload.
+5. Sends the measurements to OpenWeather.
+6. Updates its diagnostic information.
+
+---
+
+## 🔍 Diagnostics and Monitoring
+
+OpenWeather Publisher provides diagnostic information to help monitor the integration.
+
+Depending on the installed version, available diagnostic information includes:
+
+- Publishing status
+- Last upload timestamp
+- Last upload error
+- Last HTTP response status
+- Number of successful uploads
+- Number of failed uploads
+- Selected source sensor entities
+- Last measurement values
+
+These diagnostics help distinguish between Home Assistant sensor problems, configuration problems, and API communication errors.
+
+---
+
+## 🛠️ Troubleshooting
+
+### No valid measurements
+
+Check that:
+
+- The selected sensor entities exist.
+- Their states are numeric.
+- They are not `unknown` or `unavailable`.
+- Their values use the expected measurement units.
+
+### HTTP 401 – Unauthorized
+
+Check your OpenWeather API key and ensure it has the required API access.
+
+### HTTP 400 – Bad Request
+
+Check the station ID, measurement payload, and supported measurement fields.
+
+### Measurements not appearing in OpenWeather
+
+A successful HTTP 204 response indicates that the upload request was accepted. It does not independently confirm that measurements are visible through the retrieval API.
+
+Check the station configuration, API documentation, measurement timestamps, and OpenWeather service status.
+
+---
+
+## 🧰 Requirements
+
+- Home Assistant
+- OpenWeather account
+- Registered OpenWeather Weather Station
+- OpenWeather Weather Stations API 3.0 access
+- Numeric Home Assistant sensor entities for the measurements you want to publish
+
+---
+
+## 🗺️ Project Roadmap
+
+Potential future improvements:
+
+- [ ] Home Assistant HACS compatibility
+- [ ] Expanded weather sensor support
+- [ ] Improved upload history
+- [ ] Advanced API diagnostics
+- [ ] Measurement retry and recovery improvements
+- [ ] Additional unit conversion options
+- [ ] Multiple weather station support
+- [ ] Enhanced monitoring dashboard
+
+---
+
+## 📜 License
+
+This project is distributed under the MIT license.
+
+---
+
+## 🤝 Contributions
+
+Contributions, bug reports, feature requests, and suggestions are welcome.
+
+If you encounter an issue:
+
+1. Check the troubleshooting section.
+2. Review the Home Assistant logs.
+3. Open a GitHub issue with the integration version and relevant error messages.
+4. Remove API keys, access tokens, and other credentials before sharing logs.
+
+---
+
+**OpenWeather Publisher – Connect your local weather data to OpenWeather, directly from Home Assistant.** 🌍
