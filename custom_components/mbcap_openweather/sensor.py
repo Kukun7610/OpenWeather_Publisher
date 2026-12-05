@@ -14,11 +14,13 @@ from .const import CONF_STATION_ID, CONF_STATION_NAME, DOMAIN
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    async_add_entities([
+    entities = [
         OpenWeatherStatusSensor(hass, entry),
         OpenWeatherLastUploadSensor(hass, entry),
         OpenWeatherStationIdSensor(entry),
-    ])
+    ]
+    hass.data[DOMAIN][entry.entry_id]["entities"] = entities
+    async_add_entities(entities)
 
 
 class _BasePublisherSensor(SensorEntity):
@@ -55,7 +57,15 @@ class OpenWeatherStatusSensor(_BasePublisherSensor):
 
     @property
     def extra_state_attributes(self):
-        return {"last_error": self.runtime.get("last_error")}
+        return {
+            "last_error": self.runtime.get("last_error"),
+            "last_http_status": self.runtime.get("last_http_status"),
+            "last_attempt": self.runtime.get("last_attempt"),
+            "last_measurement": self.runtime.get("last_measurement"),
+            "selected_entities": self.runtime.get("selected_entities"),
+            "successful_uploads": self.runtime.get("upload_count", 0),
+            "failed_uploads": self.runtime.get("failure_count", 0),
+        }
 
     async def async_update(self):
         self.async_write_ha_state()

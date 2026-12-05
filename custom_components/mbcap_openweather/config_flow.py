@@ -65,8 +65,14 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             client = OpenWeatherClient(session, api_key)
             try:
                 stations = await client.get_stations()
+                # The API currently wraps station records in {"value": [...], "Count": n}.
+                station_items = stations.get("value", []) if isinstance(stations, dict) else stations
+                if not isinstance(station_items, list):
+                    station_items = []
                 existing = next(
-                    (item for item in (stations or []) if item.get("external_id") == external_id), None
+                    (item for item in station_items
+                     if isinstance(item, dict) and item.get("external_id") == external_id),
+                    None,
                 )
                 if existing:
                     station_id = existing.get("id") or existing.get("ID")
