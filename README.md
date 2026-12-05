@@ -3,7 +3,14 @@
 <p align="center">Publish selected Home Assistant weather-station measurements to OpenWeather Weather Stations API 3.0.</p>
 
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/)
-[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/Kukun7610/OpenWeather_Publisher/releases)
+[![Version](https://img.shields.io/badge/version-1.4.1-blue.svg)](https://github.com/Kukun7610/OpenWeather_Publisher/releases)
+
+## What's new in 1.4.1
+
+- Fixed entity lookup to accept current and legacy temperature/humidity mapping keys.
+- Uses the configured JK-BMS ambient temperature and humidity entities as defaults for new setup.
+- Adds actionable diagnostics when no entities are configured or selected entities are missing, unavailable, or non-numeric.
+- Adds safe source-entity diagnostics to Home Assistant logs; API keys are never logged.
 
 ## What's new in 1.4.0
 

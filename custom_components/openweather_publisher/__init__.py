@@ -44,26 +44,41 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
 
     async def publish(_now=None):
+        """Read configured entities and publish all valid measurements."""
         config = {**entry.data, **entry.options}
-        if "temperature" not in config and config.get("temperature_entity"):
-            config["temperature"] = config["temperature_entity"]
-        if "humidity" not in config and config.get("humidity_entity"):
-            config["humidity"] = config["humidity_entity"]
 
+        # Accept current keys and legacy aliases so upgrades/options saved under
+        # earlier field names do not silently result in an empty payload.
+        aliases = {
+            "temperature": ("temperature", "temperature_entity", "temp_entity"),
+            "humidity": ("humidity", "humidity_entity"),
+        }
         measurement = {
             "station_id": entry.data[CONF_STATION_ID],
             "dt": int(dt_util.utcnow().timestamp()),
         }
         selected, missing, invalid = {}, [], []
         for field, (label, _device_class, _unit) in SENSOR_FIELDS.items():
-            entity_id = config.get(field)
+            entity_id = None
+            for key in aliases.get(field, (field,)):
+                candidate = config.get(key)
+                if isinstance(candidate, str) and candidate.strip():
+                    entity_id = candidate.strip()
+                    break
             if not entity_id:
                 continue
+
             selected[field] = entity_id
             state = hass.states.get(entity_id)
-            if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
-                missing.append(f"{label} ({entity_id}): unavailable")
+            if state is None:
+                missing.append(f"{label} ({entity_id}): entity not found")
+                _LOGGER.warning("Selected %s entity %s was not found in Home Assistant", field, entity_id)
                 continue
+            if state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+                missing.append(f"{label} ({entity_id}): state is {state.state}")
+                _LOGGER.warning("Selected %s entity %s is %s", field, entity_id, state.state)
+                continue
+
             try:
                 value = float(state.state)
                 if field == "humidity" and not 0 <= value <= 100:
@@ -78,8 +93,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 ) and value < 0:
                     raise ValueError(f"{label} cannot be negative")
                 measurement[field] = round(value, 2)
-            except (ValueError, TypeError):
-                invalid.append(f"{label} ({entity_id}): invalid numeric value")
+                _LOGGER.debug(
+                    "OpenWeather source %s: entity=%s raw_state=%s value=%s",
+                    field, entity_id, state.state, measurement[field],
+                )
+            except (ValueError, TypeError) as err:
+                invalid.append(f"{label} ({entity_id}): invalid numeric value ({err})")
+                _LOGGER.warning(
+                    "Selected %s entity %s has invalid numeric state %r",
+                    field, entity_id, state.state,
+                )
 
         runtime.update(
             last_attempt=dt_util.utcnow(),
@@ -88,17 +111,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             last_http_status=None,
         )
         if len(measurement) == 2:
-            details = []
-            if missing:
-                details.extend(missing)
-            if invalid:
-                details.extend(invalid)
-            runtime.update(
-                status="No valid measurements",
-                last_error="; ".join(details) or "Select at least one supported sensor with a numeric state.",
-            )
+            details = missing + invalid
+            if not selected:
+                details.insert(
+                    0,
+                    "No source entities are configured. Open Configure and select "
+                    "sensor.jk_bms_1_ambient_temperature and "
+                    "sensor.jk_bms_1_ambient_humidity.",
+                )
+            elif not details:
+                details.append("Selected entities did not provide any valid numeric measurements.")
+            error = "; ".join(details)
+            runtime.update(status="No valid measurements", last_error=error)
             _refresh_diagnostics(runtime)
-            _LOGGER.warning("OpenWeather upload skipped: no valid selected measurements")
+            _LOGGER.warning(
+                "OpenWeather upload skipped: no valid measurements; configured entity mappings=%s; details=%s",
+                selected, error,
+            )
             return
 
         try:
@@ -112,8 +141,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 upload_count=runtime["upload_count"] + 1,
             )
             _LOGGER.info(
-                "OpenWeather upload succeeded (HTTP %s); sent %s measurement field(s)",
-                http_status, len(measurement) - 2,
+                "OpenWeather upload succeeded (HTTP %s); sent fields=%s from entities=%s",
+                http_status, {k: v for k, v in measurement.items() if k not in ("station_id", "dt")},
+                selected,
             )
         except OpenWeatherAuthError as err:
             runtime.update(

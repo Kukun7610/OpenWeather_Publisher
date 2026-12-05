@@ -4,8 +4,8 @@ from datetime import timedelta
 DOMAIN = "openweather_publisher"
 NAME = "OpenWeather Publisher"
 DEFAULT_STATION_NAME = "MB-CAP Weather Station"
-DEFAULT_TEMP_ENTITY = "sensor.ambient_temperature"
-DEFAULT_HUMIDITY_ENTITY = "sensor.ambient_humidity"
+DEFAULT_TEMP_ENTITY = "sensor.jk_bms_1_ambient_temperature"
+DEFAULT_HUMIDITY_ENTITY = "sensor.jk_bms_1_ambient_humidity"
 DEFAULT_INTERVAL = 1
 MIN_INTERVAL = 1
 MAX_INTERVAL = 1440
