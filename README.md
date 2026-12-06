@@ -5,7 +5,7 @@
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/)
 [![Version](https://img.shields.io/badge/version-1.5.1-blue.svg)](https://github.com/Kukun7610/OpenWeather_Publisher/releases)
 
-## What's new in 1.5.1
+## What's new in 1.5.2
 
 - Added support for **Weather Underground Personal Weather Station (PWS)** alongside OpenWeather Weather Stations API 3.0.
 - Added separate sensor/entity selection for each publishing platform.
