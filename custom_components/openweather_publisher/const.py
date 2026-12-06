@@ -43,4 +43,38 @@ SENSOR_FIELDS = {
     "humidex": ("Humidex", None, "°C"),
     "heat_index": ("Heat index", None, "°C"),
     "visibility_distance": ("Visibility distance", None, "km"),
-}
+    # Weather Underground-only PWS fields (documented upload protocol)
+    "uv": ("UV index", None, "index"),
+    "solar_radiation": ("Solar radiation", None, "W/m²"),
+    "soil_temperature": ("Soil temperature", "temperature", "°C"),
+    "soil_moisture": ("Soil moisture", None, "%"),
+    "leaf_wetness": ("Leaf wetness", None, "%"),
+    "indoor_temperature": ("Indoor temperature", "temperature", "°C"),
+    "indoor_humidity": ("Indoor humidity", None, "%"),
+    "wind_speed_avg_2m": ("2-minute average wind speed", None, "m/s"),
+    "wind_direction_avg_2m": ("2-minute average wind direction", None, "°"),
+    "wind_gust_10m": ("10-minute wind gust", None, "m/s"),
+    "rain_daily": ("Daily rainfall", None, "mm"),
+    "aq_pm25": ("PM2.5 concentration", None, "µg/m³"),
+    "aq_pm10": ("PM10 concentration", None, "µg/m³"),
+    "aq_ozone": ("Ozone concentration", None, "ppb"),
+    "aq_co": ("Carbon monoxide", None, "ppm"),
+    "aq_no": ("Nitric oxide", None, "ppb"),
+    "aq_no2": ("Nitrogen dioxide", None, "ppb"),
+    "aq_so2": ("Sulfur dioxide", None, "ppb"),
+} 
+
+OPENWEATHER_FIELDS = (
+    "temperature", "humidity", "wind_speed", "wind_gust", "wind_deg",
+    "pressure", "rain_1h", "rain_6h", "rain_24h", "snow_1h", "snow_6h",
+    "snow_24h", "dew_point", "humidex", "heat_index", "visibility_distance",
+)
+WEATHER_UNDERGROUND_FIELDS = (
+    "temperature", "humidity", "wind_speed", "wind_gust", "wind_deg",
+    "pressure", "rain_1h", "dew_point", "visibility_distance",
+    "uv", "solar_radiation", "soil_temperature", "soil_moisture",
+    "leaf_wetness", "indoor_temperature", "indoor_humidity",
+    "wind_speed_avg_2m", "wind_direction_avg_2m", "wind_gust_10m",
+    "rain_daily", "aq_pm25", "aq_pm10", "aq_ozone", "aq_co", "aq_no",
+    "aq_no2", "aq_so2",
+)
