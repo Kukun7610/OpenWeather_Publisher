@@ -18,7 +18,7 @@ from .api import (
 from .const import (
     CONF_API_KEY, CONF_INTERVAL, CONF_PLATFORMS, CONF_STATION_ID,
     CONF_WU_INTERVAL, CONF_WU_STATION_ID, CONF_WU_STATION_KEY,
-    DOMAIN, PLATFORMS, SENSOR_FIELDS,
+    DOMAIN, PLATFORMS, SENSOR_FIELDS, OPENWEATHER_FIELDS, WEATHER_UNDERGROUND_FIELDS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -108,7 +108,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     async def collect(prefix: str):
         values, selected, missing, invalid = {}, {}, [], []
-        for field, (label, _device_class, _unit) in SENSOR_FIELDS.items():
+        allowed_fields = OPENWEATHER_FIELDS if prefix == "ow" else WEATHER_UNDERGROUND_FIELDS
+        for field in allowed_fields:
+            label, _device_class, _unit = SENSOR_FIELDS[field]
             entity_id = _selected_entity(config, prefix, field)
             if not entity_id:
                 continue
@@ -128,9 +130,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     raise ValueError("wind direction must be between 0 and 360 degrees")
                 if field == "pressure" and value <= 0:
                     raise ValueError("pressure must be greater than zero")
+                if field in ("soil_moisture", "leaf_wetness", "indoor_humidity") and not 0 <= value <= 100:
+                    raise ValueError(f"{label} must be between 0 and 100%")
+                if field == "wind_direction_avg_2m" and not 0 <= value <= 360:
+                    raise ValueError("wind direction must be between 0 and 360 degrees")
                 if field in (
                     "wind_speed", "wind_gust", "rain_1h", "rain_6h", "rain_24h",
                     "snow_1h", "snow_6h", "snow_24h", "visibility_distance",
+                    "uv", "solar_radiation", "soil_moisture", "leaf_wetness",
+                    "wind_speed_avg_2m", "wind_gust_10m", "rain_daily",
+                    "aq_pm25", "aq_pm10", "aq_ozone", "aq_co", "aq_no", "aq_no2", "aq_so2",
                 ) and value < 0:
                     raise ValueError(f"{label} cannot be negative")
                 values[field] = round(value, 2)
@@ -197,6 +206,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             payload["dewptf"] = round(values["dew_point"] * 9 / 5 + 32, 2)
         if "visibility_distance" in values:
             payload["visibility"] = round(values["visibility_distance"] / 1.852, 2)
+        if "uv" in values:
+            payload["UV"] = values["uv"]
+        if "solar_radiation" in values:
+            payload["solarradiation"] = values["solar_radiation"]
+        if "soil_temperature" in values:
+            payload["soiltempf"] = round(values["soil_temperature"] * 9 / 5 + 32, 2)
+        if "soil_moisture" in values:
+            payload["soilmoisture"] = values["soil_moisture"]
+        if "leaf_wetness" in values:
+            payload["leafwetness"] = values["leaf_wetness"]
+        if "indoor_temperature" in values:
+            payload["indoortempf"] = round(values["indoor_temperature"] * 9 / 5 + 32, 2)
+        if "indoor_humidity" in values:
+            payload["indoorhumidity"] = values["indoor_humidity"]
+        if "wind_speed_avg_2m" in values:
+            payload["windspdmph_avg2m"] = round(values["wind_speed_avg_2m"] * 2.2369362921, 2)
+        if "wind_direction_avg_2m" in values:
+            payload["winddir_avg2m"] = values["wind_direction_avg_2m"]
+        if "wind_gust_10m" in values:
+            payload["windgustmph_10m"] = round(values["wind_gust_10m"] * 2.2369362921, 2)
+        if "rain_daily" in values:
+            payload["dailyrainin"] = round(values["rain_daily"] / 25.4, 3)
+        pollution_fields = {
+            "aq_pm25": "AqPM2.5", "aq_pm10": "AqPM10", "aq_ozone": "AqOZONE",
+            "aq_co": "AqCO", "aq_no": "AqNO", "aq_no2": "AqNO2T", "aq_so2": "AqSO2",
+        }
+        for source, target in pollution_fields.items():
+            if source in values:
+                payload[target] = values[source]
         return payload
 
     async def publish_weather_underground(_now=None):

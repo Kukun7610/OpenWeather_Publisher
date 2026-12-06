@@ -11,7 +11,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import OpenWeatherAuthError, OpenWeatherClient, OpenWeatherError
 from .const import (
-    SENSOR_FIELDS,
+    SENSOR_FIELDS, OPENWEATHER_FIELDS, WEATHER_UNDERGROUND_FIELDS,
     CONF_ALTITUDE, CONF_API_KEY, CONF_EXTERNAL_ID, CONF_INTERVAL,
     CONF_LATITUDE, CONF_LONGITUDE, CONF_STATION_ID, CONF_STATION_NAME,
     CONF_PLATFORMS, CONF_WU_INTERVAL, CONF_WU_STATION_ID,
@@ -31,11 +31,11 @@ def _sensor_selector():
     )
 
 
-def _sensor_schema(current=None, prefix="ow", legacy=False):
+def _sensor_schema(current=None, prefix="ow", legacy=False, selected_fields=None):
     """Build optional, independent entity mappings for each destination."""
     current = current or {}
     fields = {}
-    for field in SENSOR_FIELDS:
+    for field in (selected_fields or SENSOR_FIELDS):
         key_name = field if legacy else f"{prefix}_{field}"
         default = current.get(key_name)
         if prefix == "ow" and not default:
@@ -98,16 +98,14 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="add_platform", data_schema=schema)
 
     async def async_step_openweather(self, user_input=None):
-        """Configure an OpenWeather station entry."""
+        """Connect/register an OpenWeather station, then map sensors."""
         errors = {}
         if user_input is not None:
             api_key = user_input[CONF_API_KEY].strip()
             station_name = user_input[CONF_STATION_NAME].strip()
             external_id = _external_id(station_name)
-            if any(
-                entry.data.get(CONF_EXTERNAL_ID) == external_id
-                for entry in self._async_current_entries()
-            ):
+            if any(entry.data.get(CONF_EXTERNAL_ID) == external_id
+                   for entry in self._async_current_entries()):
                 return self.async_abort(reason="station_already_added")
             client = OpenWeatherClient(async_get_clientsession(self.hass), api_key)
             try:
@@ -115,17 +113,13 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 items = stations.get("value", []) if isinstance(stations, dict) else stations
                 if not isinstance(items, list):
                     items = []
-                existing = next(
-                    (item for item in items if isinstance(item, dict)
-                     and item.get("external_id") == external_id),
-                    None,
-                )
+                existing = next((item for item in items if isinstance(item, dict)
+                                 and item.get("external_id") == external_id), None)
                 if existing:
                     station_id = existing.get("id") or existing.get("ID")
                 else:
                     result = await client.create_station({
-                        "external_id": external_id,
-                        "name": station_name,
+                        "external_id": external_id, "name": station_name,
                         "latitude": float(user_input[CONF_LATITUDE]),
                         "longitude": float(user_input[CONF_LONGITUDE]),
                         "altitude": float(user_input[CONF_ALTITUDE]),
@@ -134,14 +128,12 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if not station_id:
                     errors["base"] = "no_station_id"
                 else:
-                    data = dict(user_input)
-                    data[CONF_API_KEY] = api_key
-                    data[CONF_EXTERNAL_ID] = external_id
-                    data[CONF_STATION_ID] = str(station_id)
-                    data[CONF_PLATFORMS] = ["openweather"]
-                    await self.async_set_unique_id(f"openweather_{external_id.lower()}")
-                    self._abort_if_unique_id_configured()
-                    return self.async_create_entry(title=station_name, data=data)
+                    self._ow_setup_data = dict(user_input)
+                    self._ow_setup_data.update({
+                        CONF_API_KEY: api_key, CONF_EXTERNAL_ID: external_id,
+                        CONF_STATION_ID: str(station_id), CONF_PLATFORMS: ["openweather"],
+                    })
+                    return await self.async_step_ow_measurements()
             except OpenWeatherAuthError:
                 errors["base"] = "invalid_auth_or_access"
             except OpenWeatherError:
@@ -157,12 +149,23 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Required(CONF_LONGITUDE, default=self.hass.config.longitude):
                 vol.All(vol.Coerce(float), vol.Range(min=-180, max=180)),
             vol.Optional(CONF_ALTITUDE, default=0): vol.Coerce(float),
-            **_sensor_schema({}, prefix="ow", legacy=True),
-            _interval_default(CONF_INTERVAL, {}): vol.All(
-                vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=MAX_INTERVAL)
-            ),
         })
         return self.async_show_form(step_id="openweather", data_schema=schema, errors=errors)
+
+    async def async_step_ow_measurements(self, user_input=None):
+        """Select OpenWeather measurements after station registration."""
+        if user_input is not None:
+            data = {**getattr(self, "_ow_setup_data", {}), **user_input}
+            station_name = data[CONF_STATION_NAME]
+            external_id = data[CONF_EXTERNAL_ID]
+            await self.async_set_unique_id(f"openweather_{external_id.lower()}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title=station_name, data=data)
+        fields = _sensor_schema({}, prefix="ow", legacy=True, selected_fields=OPENWEATHER_FIELDS)
+        fields[_interval_default(CONF_INTERVAL, {})] = vol.All(
+            vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=MAX_INTERVAL)
+        )
+        return self.async_show_form(step_id="ow_measurements", data_schema=vol.Schema(fields))
 
     async def async_step_weatherunderground(self, user_input=None):
         """Create an independent Weather Underground PWS config entry."""
@@ -184,9 +187,8 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 data = dict(user_input)
                 data[CONF_WU_STATION_ID] = station_id
                 data[CONF_WU_STATION_KEY] = station_key
-                data[CONF_PLATFORMS] = ["weatherunderground"]
-                title = f"Weather Underground {station_id}"
-                return self.async_create_entry(title=title, data=data)
+                self._wu_setup_data = dict(user_input)
+                return await self.async_step_wu_measurements()
 
         schema = vol.Schema({
             vol.Required(CONF_WU_STATION_ID): str,
@@ -194,11 +196,24 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             _interval_default(CONF_WU_INTERVAL, {}): vol.All(
                 vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=MAX_INTERVAL)
             ),
-            **_sensor_schema({}, prefix="wu", legacy=False),
         })
         return self.async_show_form(
             step_id="weatherunderground", data_schema=schema, errors=errors
         )
+
+    async def async_step_wu_measurements(self, user_input=None):
+        """Select Weather Underground measurements in a dedicated step."""
+        if user_input is not None:
+            data = {**getattr(self, "_wu_setup_data", {}), **user_input}
+            station_id = data[CONF_WU_STATION_ID].strip()
+            data[CONF_WU_STATION_ID] = station_id
+            data[CONF_WU_STATION_KEY] = data[CONF_WU_STATION_KEY].strip()
+            data[CONF_PLATFORMS] = ["weatherunderground"]
+            await self.async_set_unique_id(f"weatherunderground_{station_id.lower()}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title=f"Weather Underground {station_id}", data=data)
+        schema = vol.Schema(_sensor_schema({}, prefix="wu", selected_fields=WEATHER_UNDERGROUND_FIELDS))
+        return self.async_show_form(step_id="wu_measurements", data_schema=schema)
 
     @staticmethod
     @callback
@@ -207,39 +222,36 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class OpenWeatherPublisherOptionsFlow(config_entries.OptionsFlow):
-    """Edit entity mappings and intervals for this specific publisher entry."""
+    """Edit one publisher with platform-specific, readable measurement choices."""
 
     def __init__(self, config_entry):
         self.config_entry = config_entry
 
     async def async_step_init(self, user_input=None):
         current = {**self.config_entry.data, **self.config_entry.options}
-        enabled = list(current.get(CONF_PLATFORMS) or ["openweather"])
+        platforms = current.get(CONF_PLATFORMS) or ["openweather"]
+        platform = "weatherunderground" if "weatherunderground" in platforms else "openweather"
+        fields = {}
+        if platform == "openweather":
+            if user_input is not None:
+                merged = {**self.config_entry.data, **self.config_entry.options, **user_input}
+                return self.async_create_entry(title="", data=merged)
+            fields[_interval_default(CONF_INTERVAL, current)] = vol.All(
+                vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=MAX_INTERVAL)
+            )
+            fields.update(_sensor_schema(current, prefix="ow", legacy=True,
+                                          selected_fields=OPENWEATHER_FIELDS))
+        else:
+            if user_input is not None:
+                merged = {**self.config_entry.data, **self.config_entry.options, **user_input}
+                return self.async_create_entry(title="", data=merged)
+            fields[_interval_default(CONF_WU_INTERVAL, current)] = vol.All(
+                vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=MAX_INTERVAL)
+            )
+            fields.update(_sensor_schema(current, prefix="wu", legacy=False,
+                                          selected_fields=WEATHER_UNDERGROUND_FIELDS))
+        # Preserve all existing values not shown on this platform's form.
         if user_input is not None:
-            data = dict(user_input)
-            # Keep station/account credentials in entry.data, not options.
-            for key in (
-                CONF_API_KEY, CONF_STATION_ID, CONF_STATION_NAME,
-                CONF_EXTERNAL_ID, CONF_LATITUDE, CONF_LONGITUDE, CONF_ALTITUDE,
-                CONF_WU_STATION_ID, CONF_WU_STATION_KEY,
-            ):
-                if key in self.config_entry.data:
-                    data[key] = self.config_entry.data[key]
-            return self.async_create_entry(title="", data=data)
-
-        fields = {
-            vol.Required(CONF_PLATFORMS, default=enabled): _platform_selector(enabled),
-            _interval_default(CONF_INTERVAL, current): vol.All(
-                vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=MAX_INTERVAL)
-            ),
-            _interval_default(CONF_WU_INTERVAL, current): vol.All(
-                vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=MAX_INTERVAL)
-            ),
-        }
-        if CONF_WU_STATION_ID in current:
-            fields[vol.Required(CONF_WU_STATION_ID, default=current[CONF_WU_STATION_ID])] = str
-        if CONF_WU_STATION_KEY in current:
-            fields[vol.Required(CONF_WU_STATION_KEY, default=current[CONF_WU_STATION_KEY])] = str
-        fields.update(_sensor_schema(current, prefix="ow", legacy=True))
-        fields.update(_sensor_schema(current, prefix="wu", legacy=False))
+            merged = {**self.config_entry.options, **user_input}
+            return self.async_create_entry(title="", data=merged)
         return self.async_show_form(step_id="init", data_schema=vol.Schema(fields))
