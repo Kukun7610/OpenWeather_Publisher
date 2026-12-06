@@ -3,27 +3,31 @@ from datetime import timedelta
 
 DOMAIN = "openweather_publisher"
 NAME = "OpenWeather Publisher"
-DEFAULT_STATION_NAME = "MB-CAP Weather Station"
-DEFAULT_TEMP_ENTITY = "sensor.jk_bms_1_ambient_temperature"
-DEFAULT_HUMIDITY_ENTITY = "sensor.jk_bms_1_ambient_humidity"
-DEFAULT_INTERVAL = 1
+DEFAULT_STATION_NAME = "My Weather Station"
+DEFAULT_INTERVAL = 5
 MIN_INTERVAL = 1
 MAX_INTERVAL = 1440
 BASE_URL = "https://api.openweathermap.org/data/3.0"
+WU_UPLOAD_URL = "https://weatherstation.wunderground.com/weatherstation/updateweatherstation.php"
+
 CONF_API_KEY = "api_key"
 CONF_STATION_NAME = "station_name"
 CONF_EXTERNAL_ID = "external_id"
 CONF_LATITUDE = "latitude"
 CONF_LONGITUDE = "longitude"
 CONF_ALTITUDE = "altitude"
-CONF_TEMP_ENTITY = "temperature_entity"
-CONF_HUMIDITY_ENTITY = "humidity_entity"
 CONF_INTERVAL = "interval"
 CONF_STATION_ID = "station_id"
+CONF_PLATFORMS = "platforms"
+CONF_WU_STATION_ID = "wu_station_id"
+CONF_WU_STATION_KEY = "wu_station_key"
+CONF_WU_INTERVAL = "wu_interval"
+
 PLATFORMS = ["sensor"]
 UPDATE_INTERVAL = timedelta(minutes=DEFAULT_INTERVAL)
 
-# Optional Home Assistant source entities mapped to OpenWeather station fields.
+# Shared set of source measurements. Each publishing platform has its own
+# independent entity mapping, stored with an "ow_" or "wu_" prefix.
 SENSOR_FIELDS = {
     "temperature": ("Air temperature", "temperature", "°C"),
     "humidity": ("Relative humidity", "humidity", "%"),

@@ -1,59 +1,60 @@
-"""Diagnostic entities for the OpenWeather publisher."""
+"""Diagnostic entities for independent weather publishing platforms."""
 from __future__ import annotations
 
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.util import dt as dt_util
 
-from .const import CONF_STATION_ID, CONF_STATION_NAME, DOMAIN
+from .const import CONF_STATION_NAME, DOMAIN
 
 
-async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
-) -> None:
-    entities = [
-        OpenWeatherStatusSensor(hass, entry),
-        OpenWeatherLastUploadSensor(hass, entry),
-        OpenWeatherStationIdSensor(entry),
-    ]
-    hass.data[DOMAIN][entry.entry_id]["entities"] = entities
+async def async_setup_entry(hass, entry, async_add_entities):
+    entities = []
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    for platform in runtime["platforms"]:
+        entities.extend([
+            PublisherStatusSensor(hass, entry, platform),
+            PublisherLastUploadSensor(hass, entry, platform),
+        ])
+    if "openweather" in runtime["platforms"] and entry.data.get("station_id"):
+        entities.append(OpenWeatherStationIdSensor(entry))
+    runtime["entities"] = entities
     async_add_entities(entities)
 
 
 class _BasePublisherSensor(SensorEntity):
     _attr_has_entity_name = True
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, suffix: str) -> None:
+    def __init__(self, hass, entry, platform, suffix):
         self.hass = hass
         self.entry = entry
+        self.platform = platform
+        # Preserve v1.4.x entity IDs for the existing OpenWeather diagnostics.
+        if platform == "openweather":
+            self._attr_unique_id = f"{entry.entry_id}_{suffix}"
+        else:
+            self._attr_unique_id = f"{entry.entry_id}_{platform}_{suffix}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.data[CONF_STATION_NAME],
-            manufacturer="MB-CAP",
-            model="OpenWeather Station Publisher",
+            name=entry.title or "Weather Publisher",
+            manufacturer="OpenWeather Publisher",
+            model="Multi-platform Weather Publisher",
         )
-        self._attr_unique_id = f"{entry.entry_id}_{suffix}"
 
     @property
     def runtime(self):
-        return self.hass.data[DOMAIN][self.entry.entry_id]
+        return self.hass.data[DOMAIN][self.entry.entry_id]["platforms"][self.platform]
 
 
-class OpenWeatherStatusSensor(_BasePublisherSensor):
-    """Expose last publishing status."""
-
-    _attr_name = "Upload status"
+class PublisherStatusSensor(_BasePublisherSensor):
     _attr_icon = "mdi:cloud-upload"
 
-    def __init__(self, hass, entry):
-        super().__init__(hass, entry, "status")
+    def __init__(self, hass, entry, platform):
+        super().__init__(hass, entry, platform, "status")
+        self._attr_name = f"{platform.replace('_', ' ').title()} upload status"
 
     @property
     def native_value(self):
-        return self.runtime["status"]
+        return self.runtime.get("status")
 
     @property
     def extra_state_attributes(self):
@@ -61,36 +62,29 @@ class OpenWeatherStatusSensor(_BasePublisherSensor):
             "last_error": self.runtime.get("last_error"),
             "last_http_status": self.runtime.get("last_http_status"),
             "last_attempt": self.runtime.get("last_attempt"),
+            "last_upload": self.runtime.get("last_upload"),
             "last_measurement": self.runtime.get("last_measurement"),
             "selected_entities": self.runtime.get("selected_entities"),
             "successful_uploads": self.runtime.get("upload_count", 0),
             "failed_uploads": self.runtime.get("failure_count", 0),
         }
 
-    async def async_update(self):
-        self.async_write_ha_state()
 
-
-class OpenWeatherLastUploadSensor(_BasePublisherSensor):
-    """Expose the last successful upload time."""
-
-    _attr_name = "Last successful upload"
+class PublisherLastUploadSensor(_BasePublisherSensor):
     _attr_icon = "mdi:clock-check-outline"
     _attr_device_class = "timestamp"
 
-    def __init__(self, hass, entry):
-        super().__init__(hass, entry, "last_upload")
+    def __init__(self, hass, entry, platform):
+        super().__init__(hass, entry, platform, "last_upload")
+        self._attr_name = f"{platform.replace('_', ' ').title()} last successful upload"
 
     @property
     def native_value(self):
         return self.runtime.get("last_upload")
 
-    async def async_update(self):
-        self.async_write_ha_state()
-
 
 class OpenWeatherStationIdSensor(SensorEntity):
-    """Expose OpenWeather station identifier."""
+    """Expose the OpenWeather station identifier."""
 
     _attr_has_entity_name = True
     _attr_name = "Station ID"
@@ -98,10 +92,10 @@ class OpenWeatherStationIdSensor(SensorEntity):
 
     def __init__(self, entry):
         self._attr_unique_id = f"{entry.entry_id}_station_id"
-        self._attr_native_value = entry.data[CONF_STATION_ID]
+        self._attr_native_value = entry.data["station_id"]
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.data[CONF_STATION_NAME],
-            manufacturer="MB-CAP",
-            model="OpenWeather Station Publisher",
+            name=entry.title or "Weather Publisher",
+            manufacturer="OpenWeather Publisher",
+            model="Multi-platform Weather Publisher",
         )

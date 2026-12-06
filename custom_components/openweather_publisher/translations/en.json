@@ -2,39 +2,116 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect OpenWeather Publisher",
-        "description": "Connect your OpenWeather Weather Stations API 3.0 account, register a station, and map any available Home Assistant sensors. All measurement selections are optional.",
+        "title": "Choose publishing platforms",
+        "description": "Select OpenWeather, Weather Underground, or both. Each platform has independent credentials, sensor mappings, and publishing intervals.",
+        "data": {
+          "platforms": "Publishing platforms"
+        }
+      },
+      "openweather": {
+        "title": "Configure OpenWeather",
+        "description": "Enter your own OpenWeather API key and station details. No credentials or station identifiers are preconfigured.",
         "data": {
           "api_key": "OpenWeather API key",
           "station_name": "Station name",
           "latitude": "Latitude",
           "longitude": "Longitude",
           "altitude": "Altitude (metres)",
-          "interval": "Publishing interval (minutes)",
-          "temperature": "Air temperature (\u00b0C)",
-          "humidity": "Relative humidity (%)",
-          "wind_speed": "Wind speed (m/s)",
-          "wind_gust": "Wind gust (m/s)",
-          "wind_deg": "Wind direction (\u00b0)",
-          "pressure": "Atmospheric pressure (hPa)",
-          "rain_1h": "Rainfall \u2013 last hour (mm)",
-          "rain_6h": "Rainfall \u2013 last 6 hours (mm)",
-          "rain_24h": "Rainfall \u2013 last 24 hours (mm)",
-          "snow_1h": "Snowfall \u2013 last hour (mm)",
-          "snow_6h": "Snowfall \u2013 last 6 hours (mm)",
-          "snow_24h": "Snowfall \u2013 last 24 hours (mm)",
-          "dew_point": "Dew point (\u00b0C)",
-          "humidex": "Humidex (\u00b0C)",
-          "heat_index": "Heat index (\u00b0C)",
-          "visibility_distance": "Visibility distance (km)"
+          "interval": "OpenWeather publishing interval (minutes)"
+        }
+      },
+      "openweather_sensors": {
+        "title": "Select OpenWeather sensors",
+        "description": "Choose the Home Assistant entities to publish to OpenWeather. These selections are independent from Weather Underground.",
+        "data": {
+          "ow_temperature": "Air temperature (°C)",
+          "ow_humidity": "Relative humidity (%)",
+          "ow_wind_speed": "Wind speed (m/s)",
+          "ow_wind_gust": "Wind gust (m/s)",
+          "ow_wind_deg": "Wind direction (°)",
+          "ow_pressure": "Atmospheric pressure (hPa)",
+          "ow_rain_1h": "Rainfall – last hour (mm)",
+          "ow_rain_6h": "Rainfall – last 6 hours (mm)",
+          "ow_rain_24h": "Rainfall – last 24 hours (mm)",
+          "ow_snow_1h": "Snowfall – last hour (mm)",
+          "ow_snow_6h": "Snowfall – last 6 hours (mm)",
+          "ow_snow_24h": "Snowfall – last 24 hours (mm)",
+          "ow_dew_point": "Dew point (°C)",
+          "ow_humidex": "Humidex (°C)",
+          "ow_heat_index": "Heat index (°C)",
+          "ow_visibility_distance": "Visibility distance (km)",
+          "wu_temperature": "Air temperature (°C)",
+          "wu_humidity": "Relative humidity (%)",
+          "wu_wind_speed": "Wind speed (m/s)",
+          "wu_wind_gust": "Wind gust (m/s)",
+          "wu_wind_deg": "Wind direction (°)",
+          "wu_pressure": "Atmospheric pressure (hPa)",
+          "wu_rain_1h": "Rainfall – last hour (mm)",
+          "wu_rain_6h": "Rainfall – last 6 hours (mm)",
+          "wu_rain_24h": "Rainfall – last 24 hours (mm)",
+          "wu_snow_1h": "Snowfall – last hour (mm)",
+          "wu_snow_6h": "Snowfall – last 6 hours (mm)",
+          "wu_snow_24h": "Snowfall – last 24 hours (mm)",
+          "wu_dew_point": "Dew point (°C)",
+          "wu_humidex": "Humidex (°C)",
+          "wu_heat_index": "Heat index (°C)",
+          "wu_visibility_distance": "Visibility distance (km)"
+        }
+      },
+      "weather_underground": {
+        "title": "Configure Weather Underground",
+        "description": "Enter the PWS Station ID and Station Key from your Weather Underground account.",
+        "data": {
+          "wu_station_id": "PWS Station ID",
+          "wu_station_key": "PWS Station Key",
+          "wu_interval": "Weather Underground publishing interval (minutes)"
+        }
+      },
+      "weather_underground_sensors": {
+        "title": "Select Weather Underground sensors",
+        "description": "Choose the Home Assistant entities to publish to Weather Underground. These selections are independent from OpenWeather.",
+        "data": {
+          "ow_temperature": "Air temperature (°C)",
+          "ow_humidity": "Relative humidity (%)",
+          "ow_wind_speed": "Wind speed (m/s)",
+          "ow_wind_gust": "Wind gust (m/s)",
+          "ow_wind_deg": "Wind direction (°)",
+          "ow_pressure": "Atmospheric pressure (hPa)",
+          "ow_rain_1h": "Rainfall – last hour (mm)",
+          "ow_rain_6h": "Rainfall – last 6 hours (mm)",
+          "ow_rain_24h": "Rainfall – last 24 hours (mm)",
+          "ow_snow_1h": "Snowfall – last hour (mm)",
+          "ow_snow_6h": "Snowfall – last 6 hours (mm)",
+          "ow_snow_24h": "Snowfall – last 24 hours (mm)",
+          "ow_dew_point": "Dew point (°C)",
+          "ow_humidex": "Humidex (°C)",
+          "ow_heat_index": "Heat index (°C)",
+          "ow_visibility_distance": "Visibility distance (km)",
+          "wu_temperature": "Air temperature (°C)",
+          "wu_humidity": "Relative humidity (%)",
+          "wu_wind_speed": "Wind speed (m/s)",
+          "wu_wind_gust": "Wind gust (m/s)",
+          "wu_wind_deg": "Wind direction (°)",
+          "wu_pressure": "Atmospheric pressure (hPa)",
+          "wu_rain_1h": "Rainfall – last hour (mm)",
+          "wu_rain_6h": "Rainfall – last 6 hours (mm)",
+          "wu_rain_24h": "Rainfall – last 24 hours (mm)",
+          "wu_snow_1h": "Snowfall – last hour (mm)",
+          "wu_snow_6h": "Snowfall – last 6 hours (mm)",
+          "wu_snow_24h": "Snowfall – last 24 hours (mm)",
+          "wu_dew_point": "Dew point (°C)",
+          "wu_humidex": "Humidex (°C)",
+          "wu_heat_index": "Heat index (°C)",
+          "wu_visibility_distance": "Visibility distance (km)"
         }
       }
     },
     "error": {
-      "invalid_auth_or_access": "The API key was rejected or Weather Stations API access is not enabled for this account.",
-      "cannot_connect": "Could not communicate with OpenWeather. Check your internet connection and try again.",
-      "invalid_location": "Enter valid latitude, longitude and altitude values.",
-      "no_station_id": "OpenWeather did not return a station ID. Check your account access and try again."
+      "select_platform": "Select at least one publishing platform.",
+      "invalid_auth_or_access": "OpenWeather rejected the API key or Weather Stations API access is unavailable.",
+      "cannot_connect": "Could not communicate with OpenWeather.",
+      "invalid_location": "Enter valid latitude, longitude, and altitude values.",
+      "no_station_id": "OpenWeather did not return a station ID."
     },
     "abort": {
       "already_configured": "This publisher is already configured."
@@ -43,26 +120,43 @@
   "options": {
     "step": {
       "init": {
-        "title": "Choose published sensors",
-        "description": "Select a Home Assistant entity for each measurement you want to upload. All mappings are optional; unselected or unavailable sensors are omitted.",
+        "title": "Publishing settings",
+        "description": "Adjust sensor mappings and publishing intervals independently for each configured platform.",
         "data": {
-          "interval": "Publishing interval (minutes)",
-          "temperature": "Air temperature (\u00b0C)",
-          "humidity": "Relative humidity (%)",
-          "wind_speed": "Wind speed (m/s)",
-          "wind_gust": "Wind gust (m/s)",
-          "wind_deg": "Wind direction (\u00b0)",
-          "pressure": "Atmospheric pressure (hPa)",
-          "rain_1h": "Rainfall \u2013 last hour (mm)",
-          "rain_6h": "Rainfall \u2013 last 6 hours (mm)",
-          "rain_24h": "Rainfall \u2013 last 24 hours (mm)",
-          "snow_1h": "Snowfall \u2013 last hour (mm)",
-          "snow_6h": "Snowfall \u2013 last 6 hours (mm)",
-          "snow_24h": "Snowfall \u2013 last 24 hours (mm)",
-          "dew_point": "Dew point (\u00b0C)",
-          "humidex": "Humidex (\u00b0C)",
-          "heat_index": "Heat index (\u00b0C)",
-          "visibility_distance": "Visibility distance (km)"
+          "interval": "OpenWeather publishing interval (minutes)",
+          "wu_interval": "Weather Underground publishing interval (minutes)",
+          "ow_temperature": "Air temperature (°C)",
+          "ow_humidity": "Relative humidity (%)",
+          "ow_wind_speed": "Wind speed (m/s)",
+          "ow_wind_gust": "Wind gust (m/s)",
+          "ow_wind_deg": "Wind direction (°)",
+          "ow_pressure": "Atmospheric pressure (hPa)",
+          "ow_rain_1h": "Rainfall – last hour (mm)",
+          "ow_rain_6h": "Rainfall – last 6 hours (mm)",
+          "ow_rain_24h": "Rainfall – last 24 hours (mm)",
+          "ow_snow_1h": "Snowfall – last hour (mm)",
+          "ow_snow_6h": "Snowfall – last 6 hours (mm)",
+          "ow_snow_24h": "Snowfall – last 24 hours (mm)",
+          "ow_dew_point": "Dew point (°C)",
+          "ow_humidex": "Humidex (°C)",
+          "ow_heat_index": "Heat index (°C)",
+          "ow_visibility_distance": "Visibility distance (km)",
+          "wu_temperature": "Air temperature (°C)",
+          "wu_humidity": "Relative humidity (%)",
+          "wu_wind_speed": "Wind speed (m/s)",
+          "wu_wind_gust": "Wind gust (m/s)",
+          "wu_wind_deg": "Wind direction (°)",
+          "wu_pressure": "Atmospheric pressure (hPa)",
+          "wu_rain_1h": "Rainfall – last hour (mm)",
+          "wu_rain_6h": "Rainfall – last 6 hours (mm)",
+          "wu_rain_24h": "Rainfall – last 24 hours (mm)",
+          "wu_snow_1h": "Snowfall – last hour (mm)",
+          "wu_snow_6h": "Snowfall – last 6 hours (mm)",
+          "wu_snow_24h": "Snowfall – last 24 hours (mm)",
+          "wu_dew_point": "Dew point (°C)",
+          "wu_humidex": "Humidex (°C)",
+          "wu_heat_index": "Heat index (°C)",
+          "wu_visibility_distance": "Visibility distance (km)"
         }
       }
     }
