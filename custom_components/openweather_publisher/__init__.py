@@ -1,4 +1,4 @@
-"""Publish selected Home Assistant sensors to weather platforms."""
+"""Publish selected Home Assistant sensors to OpenWeather and Weather Underground."""
 from __future__ import annotations
 
 import logging
@@ -25,51 +25,86 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def _refresh_diagnostics(runtime: dict) -> None:
-    for entity in runtime.get("entities", []):
-        entity.async_write_ha_state()
+    """Update only entities that Home Assistant has fully attached."""
+    for entity in tuple(runtime.get("entities", ())):
+        if getattr(entity, "hass", None) is not None and getattr(entity, "entity_id", None):
+            entity.async_write_ha_state()
+
+
+def _enabled_platforms(config: dict) -> list[str]:
+    configured = config.get(CONF_PLATFORMS)
+    if configured is None:
+        configured = []
+        if config.get(CONF_API_KEY) and config.get(CONF_STATION_ID):
+            configured.append("openweather")
+        if config.get(CONF_WU_STATION_ID) and config.get(CONF_WU_STATION_KEY):
+            configured.append("weatherunderground")
+    return [
+        platform for platform in ("openweather", "weatherunderground")
+        if platform in configured
+    ]
 
 
 def _selected_entity(config: dict, prefix: str, field: str):
-    # Backward compatibility with v1.4.x OpenWeather entity keys.
+    """Resolve per-platform entity mapping with v1.4.1 compatibility."""
     keys = [f"{prefix}_{field}"]
     if prefix == "ow":
-        keys.extend((field, "temperature_entity" if field == "temperature" else "humidity_entity" if field == "humidity" else ""))
+        keys.extend((field, "temperature_entity" if field == "temperature" else
+                     "humidity_entity" if field == "humidity" else ""))
     for key in keys:
-        if key and isinstance(config.get(key), str) and config[key].strip():
-            return config[key].strip()
+        value = config.get(key) if key else None
+        if isinstance(value, str) and value.strip():
+            return value.strip()
     return None
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Migrate existing v1.4.x entries without losing OpenWeather settings."""
-    if entry.version == 1:
+    """Migrate v1.4.1 entries while preserving existing OpenWeather settings."""
+    if entry.version < 2:
         migrated = dict(entry.data)
         migrated.setdefault(CONF_PLATFORMS, ["openweather"])
-        for field in SENSOR_FIELDS:
-            if migrated.get(field):
-                migrated.setdefault(f"ow_{field}", migrated[field])
-        hass.config_entries.async_update_entry(
-            entry, data=migrated, version=2
-        )
-        _LOGGER.info("Migrated OpenWeather Publisher configuration to v1.5 format")
+        hass.config_entries.async_update_entry(entry, data=migrated, version=2)
+        _LOGGER.info("Migrated OpenWeather Publisher entry to version 2")
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up independent publishing engines for selected platforms."""
+    """Set up runtime state before forwarding sensor platform setup."""
     session = async_get_clientsession(hass)
     config = {**entry.data, **entry.options}
-    enabled = config.get(CONF_PLATFORMS)
-    if enabled is None:
-        enabled = ["openweather"] if config.get(CONF_API_KEY) else []
-        if config.get(CONF_WU_STATION_ID) and config.get(CONF_WU_STATION_KEY):
-            enabled.append("weatherunderground")
+    enabled = _enabled_platforms(config)
 
-    runtime = {
-        "platforms": {},
-        "entities": [],
-    }
+    runtime = {"platforms": {}, "entities": []}
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
+
+    if "openweather" in enabled:
+        if not config.get(CONF_API_KEY) or not config.get(CONF_STATION_ID):
+            _LOGGER.error("OpenWeather is enabled but its API key or Station ID is missing.")
+            enabled.remove("openweather")
+        else:
+            runtime["platforms"]["openweather"] = {
+                "client": OpenWeatherClient(session, config[CONF_API_KEY]),
+                "status": "Waiting for first upload",
+                "last_upload": None, "last_attempt": None, "last_error": None,
+                "last_http_status": None, "last_measurement": {},
+                "selected_entities": {}, "upload_count": 0, "failure_count": 0,
+            }
+
+    if "weatherunderground" in enabled:
+        if not config.get(CONF_WU_STATION_ID) or not config.get(CONF_WU_STATION_KEY):
+            _LOGGER.error("Weather Underground is enabled but PWS credentials are missing.")
+            enabled.remove("weatherunderground")
+        else:
+            runtime["platforms"]["weatherunderground"] = {
+                "client": WeatherUndergroundClient(
+                    session, config[CONF_WU_STATION_ID], config[CONF_WU_STATION_KEY]
+                ),
+                "status": "Waiting for first upload",
+                "last_upload": None, "last_attempt": None, "last_error": None,
+                "last_http_status": None, "last_response": None,
+                "last_measurement": {}, "selected_entities": {},
+                "upload_count": 0, "failure_count": 0,
+            }
 
     async def collect(prefix: str):
         values, selected, missing, invalid = {}, {}, [], []
@@ -88,30 +123,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             try:
                 value = float(state.state)
                 if field == "humidity" and not 0 <= value <= 100:
-                    raise ValueError("humidity must be between 0 and 100")
+                    raise ValueError("humidity must be between 0 and 100%")
                 if field == "wind_deg" and not 0 <= value <= 360:
-                    raise ValueError("wind direction must be between 0 and 360")
+                    raise ValueError("wind direction must be between 0 and 360 degrees")
                 if field == "pressure" and value <= 0:
-                    raise ValueError("pressure must be positive")
-                if field in ("wind_speed", "wind_gust", "rain_1h", "rain_6h",
-                             "rain_24h", "snow_1h", "snow_6h", "snow_24h",
-                             "visibility_distance") and value < 0:
+                    raise ValueError("pressure must be greater than zero")
+                if field in (
+                    "wind_speed", "wind_gust", "rain_1h", "rain_6h", "rain_24h",
+                    "snow_1h", "snow_6h", "snow_24h", "visibility_distance",
+                ) and value < 0:
                     raise ValueError(f"{label} cannot be negative")
                 values[field] = round(value, 2)
             except (ValueError, TypeError) as err:
-                invalid.append(f"{label} ({entity_id}): invalid value ({err})")
+                invalid.append(f"{label} ({entity_id}): invalid numeric value ({err})")
         return values, selected, missing, invalid
 
     async def publish_openweather(_now=None):
-        state = runtime["platforms"]["openweather"]
+        state = runtime["platforms"].get("openweather")
+        if state is None:
+            return
         values, selected, missing, invalid = await collect("ow")
-        state.update(last_attempt=dt_util.utcnow(), selected_entities=selected,
-                     last_measurement=values, last_http_status=None)
+        state.update(
+            last_attempt=dt_util.utcnow(), selected_entities=selected,
+            last_measurement=values, last_http_status=None,
+        )
         if not values:
-            state.update(status="No valid measurements",
-                         last_error="; ".join(missing + invalid) or "Select at least one OpenWeather sensor.")
+            state.update(
+                status="No valid measurements",
+                last_error="; ".join(missing + invalid) or
+                "No OpenWeather source entities are selected. Open Configure to select sensors.",
+            )
+            _LOGGER.warning("OpenWeather upload skipped: no valid measurements; details=%s", state["last_error"])
             _refresh_diagnostics(runtime)
-            _LOGGER.warning("OpenWeather upload skipped: no valid OpenWeather sensor measurements.")
             return
         measurement = {
             "station_id": config[CONF_STATION_ID],
@@ -120,18 +163,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         }
         try:
             status = await state["client"].send_measurement(measurement)
-            state.update(status="Upload accepted", last_upload=dt_util.utcnow(),
-                         last_http_status=status, last_error="; ".join(missing + invalid) or None,
-                         upload_count=state["upload_count"] + 1)
+            state.update(
+                status="Upload accepted", last_upload=dt_util.utcnow(),
+                last_http_status=status, last_error="; ".join(missing + invalid) or None,
+                upload_count=state["upload_count"] + 1,
+            )
             _LOGGER.info("OpenWeather upload accepted (HTTP %s); fields=%s", status, list(values))
         except (OpenWeatherAuthError, OpenWeatherError) as err:
-            state.update(status="Upload failed", last_error=str(err),
-                         failure_count=state["failure_count"] + 1)
+            state.update(
+                status="Upload failed", last_error=str(err),
+                failure_count=state["failure_count"] + 1,
+            )
             _LOGGER.warning("OpenWeather upload failed: %s", err)
         _refresh_diagnostics(runtime)
 
-    def _wu_payload(values: dict):
-        """Convert normalized SI/metric values to Weather Underground units."""
+    def weather_underground_payload(values: dict) -> dict:
         payload = {}
         if "temperature" in values:
             payload["tempf"] = round(values["temperature"] * 9 / 5 + 32, 2)
@@ -154,76 +200,74 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return payload
 
     async def publish_weather_underground(_now=None):
-        state = runtime["platforms"]["weatherunderground"]
+        state = runtime["platforms"].get("weatherunderground")
+        if state is None:
+            return
         values, selected, missing, invalid = await collect("wu")
-        state.update(last_attempt=dt_util.utcnow(), selected_entities=selected,
-                     last_measurement=values, last_http_status=None)
-        payload = _wu_payload(values)
+        state.update(
+            last_attempt=dt_util.utcnow(), selected_entities=selected,
+            last_measurement=values, last_http_status=None,
+        )
+        payload = weather_underground_payload(values)
         if not payload:
-            state.update(status="No supported valid measurements",
-                         last_error="; ".join(missing + invalid) or "Select at least one supported Weather Underground sensor.")
+            state.update(
+                status="No valid measurements",
+                last_error="; ".join(missing + invalid) or
+                "No supported Weather Underground source entities are selected.",
+            )
+            _LOGGER.warning("Weather Underground upload skipped: no valid measurements; details=%s", state["last_error"])
             _refresh_diagnostics(runtime)
-            _LOGGER.warning("Weather Underground upload skipped: no supported sensor measurements.")
             return
         payload["dateutc"] = dt_util.utcnow().strftime("%Y-%m-%d %H:%M:%S")
         try:
             response = await state["client"].send_observation(payload)
-            state.update(status="Upload successful", last_upload=dt_util.utcnow(),
-                         last_http_status=200, last_response=response,
-                         last_error="; ".join(missing + invalid) or None,
-                         upload_count=state["upload_count"] + 1)
+            state.update(
+                status="Upload successful", last_upload=dt_util.utcnow(),
+                last_http_status=200, last_response=response,
+                last_error="; ".join(missing + invalid) or None,
+                upload_count=state["upload_count"] + 1,
+            )
             _LOGGER.info("Weather Underground upload successful; fields=%s", list(payload))
         except (PublisherAuthError, PublisherError) as err:
-            state.update(status="Upload failed", last_error=str(err),
-                         failure_count=state["failure_count"] + 1)
+            state.update(
+                status="Upload failed", last_error=str(err),
+                failure_count=state["failure_count"] + 1,
+            )
             _LOGGER.warning("Weather Underground upload failed: %s", err)
         _refresh_diagnostics(runtime)
 
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
     callbacks = []
-    if "openweather" in enabled and config.get(CONF_API_KEY) and config.get(CONF_STATION_ID):
-        runtime["platforms"]["openweather"] = {
-            "client": OpenWeatherClient(session, config[CONF_API_KEY]),
-            "status": "Waiting for first upload", "last_upload": None,
-            "last_attempt": None, "last_error": None, "last_http_status": None,
-            "last_measurement": {}, "selected_entities": {},
-            "upload_count": 0, "failure_count": 0,
-        }
+    if "openweather" in runtime["platforms"]:
         callbacks.append((
             publish_openweather,
             timedelta(minutes=int(config.get(CONF_INTERVAL, 5))),
         ))
-
-    if ("weatherunderground" in enabled and config.get(CONF_WU_STATION_ID)
-            and config.get(CONF_WU_STATION_KEY)):
-        runtime["platforms"]["weatherunderground"] = {
-            "client": WeatherUndergroundClient(
-                session, config[CONF_WU_STATION_ID], config[CONF_WU_STATION_KEY]
-            ),
-            "status": "Waiting for first upload", "last_upload": None,
-            "last_attempt": None, "last_error": None, "last_http_status": None,
-            "last_response": None, "last_measurement": {}, "selected_entities": {},
-            "upload_count": 0, "failure_count": 0,
-        }
+    if "weatherunderground" in runtime["platforms"]:
         callbacks.append((
             publish_weather_underground,
             timedelta(minutes=int(config.get(CONF_WU_INTERVAL, 5))),
         ))
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    for callback_fn, interval in callbacks:
-        await callback_fn()
-        entry.async_on_unload(async_track_time_interval(hass, callback_fn, interval))
+    # Run only after sensor entities have been added to Home Assistant.
+    for publish_callback, interval in callbacks:
+        await publish_callback()
+        entry.async_on_unload(
+            async_track_time_interval(hass, publish_callback, interval)
+        )
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload after platform credentials, mappings, or intervals change."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Unload all diagnostic entities and publishing jobs."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)

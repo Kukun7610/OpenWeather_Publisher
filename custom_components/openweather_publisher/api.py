@@ -40,11 +40,11 @@ class OpenWeatherClient:
                 body = await response.text()
                 if response.status in (401, 403):
                     raise OpenWeatherAuthError(
-                        f"OpenWeather rejected the request (HTTP {response.status})."
+                        f"OpenWeather rejected the request (HTTP {response.status}): {body[:250]}"
                     )
                 if response.status >= 400:
                     raise OpenWeatherError(
-                        f"OpenWeather returned HTTP {response.status}: {body[:300]}"
+                        f"OpenWeather returned HTTP {response.status}: {body[:400]}"
                     )
                 if not body:
                     return {"http_status": response.status}
@@ -64,6 +64,7 @@ class OpenWeatherClient:
         return await self._request("POST", "/stations", json=station)
 
     async def send_measurement(self, measurement: dict) -> int:
+        """Send a single measurement as the API's expected JSON array."""
         if not isinstance(measurement, dict) or not measurement:
             raise OpenWeatherError("No valid measurement fields were supplied.")
         result = await self._request("POST", "/measurements", json=[measurement])
@@ -79,17 +80,20 @@ class WeatherUndergroundClient:
         self._station_key = station_key
 
     async def send_observation(self, observation: dict) -> str:
+        data = dict(observation)
+        dateutc = data.pop("dateutc", None)
+        if not dateutc:
+            raise PublisherError("Weather Underground observation is missing dateutc.")
         params = {
             "ID": self._station_id,
             "PASSWORD": self._station_key,
             "action": "updateraw",
-            "dateutc": observation.pop("dateutc"),
-            **observation,
+            "dateutc": dateutc,
+            **data,
         }
         try:
             async with self._session.get(
-                WU_UPLOAD_URL,
-                params=params,
+                WU_UPLOAD_URL, params=params,
                 timeout=aiohttp.ClientTimeout(total=25),
             ) as response:
                 body = (await response.text()).strip()
@@ -101,13 +105,15 @@ class WeatherUndergroundClient:
                     raise PublisherError(
                         f"Weather Underground returned HTTP {response.status}: {body[:250]}"
                     )
-                if "success" not in body.lower():
-                    if "invalidpasswordid" in body.lower():
+                lowered = body.lower()
+                if "success" not in lowered:
+                    if "invalidpasswordid" in lowered or "invalid password" in lowered:
                         raise PublisherAuthError(
-                            "Weather Underground rejected the station ID or station key."
+                            "Weather Underground rejected the PWS Station ID or Station Key."
                         )
                     raise PublisherError(
-                        f"Weather Underground did not confirm ingestion: {body[:250] or 'empty response'}"
+                        "Weather Underground did not confirm the upload: "
+                        f"{body[:250] or 'empty response'}"
                     )
                 return body
         except (aiohttp.ClientError, TimeoutError) as err:

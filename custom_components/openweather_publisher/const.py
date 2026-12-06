@@ -26,8 +26,6 @@ CONF_WU_INTERVAL = "wu_interval"
 PLATFORMS = ["sensor"]
 UPDATE_INTERVAL = timedelta(minutes=DEFAULT_INTERVAL)
 
-# Shared set of source measurements. Each publishing platform has its own
-# independent entity mapping, stored with an "ow_" or "wu_" prefix.
 SENSOR_FIELDS = {
     "temperature": ("Air temperature", "temperature", "°C"),
     "humidity": ("Relative humidity", "humidity", "%"),
