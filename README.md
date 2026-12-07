@@ -3,7 +3,7 @@
 <p align="center">Publish selected Home Assistant weather measurements to OpenWeather and Weather Underground PWS.</p>
 
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/)
-[![Version](https://img.shields.io/badge/version-1.5.1-blue.svg)](https://github.com/Kukun7610/OpenWeather_Publisher/releases)
+[![Version](https://img.shields.io/badge/version-1.5.6-blue.svg)](https://github.com/Kukun7610/OpenWeather_Publisher/releases)
 
 ## What's new in 1.5.6
 
