@@ -9,6 +9,8 @@ MIN_INTERVAL = 1
 MAX_INTERVAL = 1440
 BASE_URL = "https://api.openweathermap.org/data/3.0"
 WU_UPLOAD_URL = "https://weatherstation.wunderground.com/weatherstation/updateweatherstation.php"
+WINDY_API_URL = "https://stations.windy.com/api/v2/observation/update"
+WEATHERCLOUD_API_URL = "https://api.weathercloud.net/v01/set"
 
 CONF_API_KEY = "api_key"
 CONF_STATION_NAME = "station_name"
@@ -22,6 +24,12 @@ CONF_PLATFORMS = "platforms"
 CONF_WU_STATION_ID = "wu_station_id"
 CONF_WU_STATION_KEY = "wu_station_key"
 CONF_WU_INTERVAL = "wu_interval"
+CONF_WINDY_STATION_ID = "windy_station_id"
+CONF_WINDY_PASSWORD = "windy_station_password"
+CONF_WINDY_INTERVAL = "windy_interval"
+CONF_WC_WID = "weathercloud_wid"
+CONF_WC_KEY = "weathercloud_key"
+CONF_WC_INTERVAL = "weathercloud_interval"
 
 PLATFORMS = ["sensor"]
 UPDATE_INTERVAL = timedelta(minutes=DEFAULT_INTERVAL)
@@ -62,6 +70,15 @@ SENSOR_FIELDS = {
     "aq_no": ("Nitric oxide", None, "ppb"),
     "aq_no2": ("Nitrogen dioxide", None, "ppb"),
     "aq_so2": ("Sulfur dioxide", None, "ppb"),
+    # Additional Weathercloud observations
+    "et_daily": ("Evapotranspiration – daily total", None, "mm"),
+    "rain_rate": ("Rain rate", None, "mm/h"),
+    "aqi": ("Air quality index (US AQI)", None, "index"),
+    "noise": ("Environmental noise", None, "dB"),
+    "power_supply": ("Power supply voltage", None, "V"),
+    "station_battery": ("Station battery voltage", None, "V"),
+    "soil_moisture_cb": ("Soil moisture", None, "centibars"),
+    "leaf_wetness_index": ("Leaf wetness index", None, "index"),
 } 
 
 OPENWEATHER_FIELDS = (
@@ -77,4 +94,17 @@ WEATHER_UNDERGROUND_FIELDS = (
     "wind_speed_avg_2m", "wind_direction_avg_2m", "wind_gust_10m",
     "rain_daily", "aq_pm25", "aq_pm10", "aq_ozone", "aq_co", "aq_no",
     "aq_no2", "aq_so2",
+)
+
+WINDY_FIELDS = (
+    "temperature", "humidity", "wind_speed", "wind_deg", "wind_gust",
+    "pressure", "dew_point", "uv", "rain_daily",
+)
+WEATHERCLOUD_FIELDS = (
+    "temperature", "humidity", "pressure", "wind_speed", "wind_deg",
+    "rain_daily", "rain_rate", "et_daily", "solar_radiation", "uv",
+    "soil_moisture_cb", "leaf_wetness_index", "aqi", "aq_pm25", "aq_pm10",
+    "aq_co", "aq_no", "aq_no2", "aq_so2", "aq_ozone", "noise",
+    "power_supply", "station_battery", "dew_point", "indoor_temperature",
+    "indoor_humidity",
 )

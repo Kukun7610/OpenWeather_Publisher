@@ -11,11 +11,13 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import OpenWeatherAuthError, OpenWeatherClient, OpenWeatherError
 from .const import (
-    SENSOR_FIELDS, OPENWEATHER_FIELDS, WEATHER_UNDERGROUND_FIELDS,
+    SENSOR_FIELDS, OPENWEATHER_FIELDS, WEATHER_UNDERGROUND_FIELDS, WINDY_FIELDS, WEATHERCLOUD_FIELDS,
     CONF_ALTITUDE, CONF_API_KEY, CONF_EXTERNAL_ID, CONF_INTERVAL,
     CONF_LATITUDE, CONF_LONGITUDE, CONF_STATION_ID, CONF_STATION_NAME,
     CONF_PLATFORMS, CONF_WU_INTERVAL, CONF_WU_STATION_ID,
-    CONF_WU_STATION_KEY, DEFAULT_INTERVAL, DEFAULT_STATION_NAME,
+    CONF_WU_STATION_KEY, CONF_WINDY_STATION_ID, CONF_WINDY_PASSWORD,
+    CONF_WINDY_INTERVAL, CONF_WC_WID, CONF_WC_KEY, CONF_WC_INTERVAL,
+    DEFAULT_INTERVAL, DEFAULT_STATION_NAME,
     DOMAIN, MAX_INTERVAL, MIN_INTERVAL,
 )
 
@@ -57,6 +59,8 @@ def _platform_selector(default):
             options=[
                 {"value": "openweather", "label": "OpenWeather"},
                 {"value": "weatherunderground", "label": "Weather Underground"},
+                {"value": "windy", "label": "Windy Stations"},
+                {"value": "weathercloud", "label": "Weathercloud"},
             ],
             multiple=True,
             mode=selector.SelectSelectorMode.LIST,
@@ -73,22 +77,28 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # Do not block the whole integration just because an entry already
         # exists. A second Add Integration flow can add the other destination
         # (or another station) as a separate config entry.
-        if self._async_current_entries():
-            return await self.async_step_add_platform()
-        return await self.async_step_openweather(user_input)
+        # Always ask for a destination, including on first install. This keeps
+        # every platform available as a first-class independent publisher.
+        return await self.async_step_add_platform(user_input)
 
     async def async_step_add_platform(self, user_input=None):
         """Choose which additional destination to configure."""
         if user_input is not None:
-            if user_input["platform"] == "weatherunderground":
-                return await self.async_step_weatherunderground()
-            return await self.async_step_openweather()
+            steps = {
+                "openweather": self.async_step_openweather,
+                "weatherunderground": self.async_step_weatherunderground,
+                "windy": self.async_step_windy,
+                "weathercloud": self.async_step_weathercloud,
+            }
+            return await steps[user_input["platform"]]()
         schema = vol.Schema({
             vol.Required("platform"): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=[
                         {"value": "openweather", "label": "OpenWeather"},
                         {"value": "weatherunderground", "label": "Weather Underground"},
+                        {"value": "windy", "label": "Windy Stations"},
+                        {"value": "weathercloud", "label": "Weathercloud"},
                     ],
                     multiple=False,
                     mode=selector.SelectSelectorMode.DROPDOWN,
@@ -215,6 +225,68 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         schema = vol.Schema(_sensor_schema({}, prefix="wu", selected_fields=WEATHER_UNDERGROUND_FIELDS))
         return self.async_show_form(step_id="wu_measurements", data_schema=schema)
 
+
+    async def async_step_windy(self, user_input=None):
+        """Connect a Windy station using its station ID and station password."""
+        errors = {}
+        if user_input is not None:
+            station_id = user_input[CONF_WINDY_STATION_ID].strip()
+            password = user_input[CONF_WINDY_PASSWORD].strip()
+            if not station_id or not password:
+                errors["base"] = "invalid_windy_credentials"
+            elif any(entry.data.get(CONF_WINDY_STATION_ID) == station_id for entry in self._async_current_entries()):
+                return self.async_abort(reason="station_already_added")
+            else:
+                self._windy_setup_data = {**user_input, CONF_WINDY_STATION_ID: station_id,
+                                          CONF_WINDY_PASSWORD: password, CONF_PLATFORMS: ["windy"]}
+                return await self.async_step_windy_measurements()
+        schema = vol.Schema({
+            vol.Required(CONF_WINDY_STATION_ID): str,
+            vol.Required(CONF_WINDY_PASSWORD): str,
+            vol.Required(CONF_WINDY_INTERVAL, default=5): vol.All(vol.Coerce(int), vol.Range(min=5, max=MAX_INTERVAL)),
+        })
+        return self.async_show_form(step_id="windy", data_schema=schema, errors=errors)
+
+    async def async_step_windy_measurements(self, user_input=None):
+        if user_input is not None:
+            data = {**self._windy_setup_data, **user_input}
+            sid = data[CONF_WINDY_STATION_ID]
+            await self.async_set_unique_id(f"windy_{sid.lower()}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title=f"Windy {sid}", data=data)
+        return self.async_show_form(step_id="windy_measurements", data_schema=vol.Schema(
+            _sensor_schema({}, prefix="windy", selected_fields=WINDY_FIELDS)))
+
+    async def async_step_weathercloud(self, user_input=None):
+        """Connect a Weathercloud device using its WID and key."""
+        errors = {}
+        if user_input is not None:
+            wid, key = user_input[CONF_WC_WID].strip(), user_input[CONF_WC_KEY].strip()
+            if not wid or not key:
+                errors["base"] = "invalid_weathercloud_credentials"
+            elif any(entry.data.get(CONF_WC_WID) == wid for entry in self._async_current_entries()):
+                return self.async_abort(reason="station_already_added")
+            else:
+                self._wc_setup_data = {**user_input, CONF_WC_WID: wid, CONF_WC_KEY: key,
+                                       CONF_PLATFORMS: ["weathercloud"]}
+                return await self.async_step_weathercloud_measurements()
+        schema = vol.Schema({
+            vol.Required(CONF_WC_WID): str,
+            vol.Required(CONF_WC_KEY): str,
+            vol.Required(CONF_WC_INTERVAL, default=10): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_INTERVAL)),
+        })
+        return self.async_show_form(step_id="weathercloud", data_schema=schema, errors=errors)
+
+    async def async_step_weathercloud_measurements(self, user_input=None):
+        if user_input is not None:
+            data = {**self._wc_setup_data, **user_input}
+            wid = data[CONF_WC_WID]
+            await self.async_set_unique_id(f"weathercloud_{wid.lower()}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title=f"Weathercloud {wid}", data=data)
+        return self.async_show_form(step_id="weathercloud_measurements", data_schema=vol.Schema(
+            _sensor_schema({}, prefix="wc", selected_fields=WEATHERCLOUD_FIELDS)))
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):
@@ -230,28 +302,19 @@ class OpenWeatherPublisherOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         current = {**self.config_entry.data, **self.config_entry.options}
         platforms = current.get(CONF_PLATFORMS) or ["openweather"]
-        platform = "weatherunderground" if "weatherunderground" in platforms else "openweather"
-        fields = {}
-        if platform == "openweather":
-            if user_input is not None:
-                merged = {**self.config_entry.data, **self.config_entry.options, **user_input}
-                return self.async_create_entry(title="", data=merged)
-            fields[_interval_default(CONF_INTERVAL, current)] = vol.All(
-                vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=MAX_INTERVAL)
-            )
-            fields.update(_sensor_schema(current, prefix="ow", legacy=True,
-                                          selected_fields=OPENWEATHER_FIELDS))
-        else:
-            if user_input is not None:
-                merged = {**self.config_entry.data, **self.config_entry.options, **user_input}
-                return self.async_create_entry(title="", data=merged)
-            fields[_interval_default(CONF_WU_INTERVAL, current)] = vol.All(
-                vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=MAX_INTERVAL)
-            )
-            fields.update(_sensor_schema(current, prefix="wu", legacy=False,
-                                          selected_fields=WEATHER_UNDERGROUND_FIELDS))
-        # Preserve all existing values not shown on this platform's form.
+        platform = next((p for p in ("openweather", "weatherunderground", "windy", "weathercloud") if p in platforms), "openweather")
+        definitions = {
+            "openweather": (CONF_INTERVAL, "ow", OPENWEATHER_FIELDS, 1),
+            "weatherunderground": (CONF_WU_INTERVAL, "wu", WEATHER_UNDERGROUND_FIELDS, 1),
+            "windy": (CONF_WINDY_INTERVAL, "windy", WINDY_FIELDS, 5),
+            "weathercloud": (CONF_WC_INTERVAL, "wc", WEATHERCLOUD_FIELDS, 1),
+        }
+        interval_key, prefix, allowed, min_interval = definitions[platform]
         if user_input is not None:
-            merged = {**self.config_entry.options, **user_input}
-            return self.async_create_entry(title="", data=merged)
+            return self.async_create_entry(title="", data={**self.config_entry.options, **user_input})
+        fields = {
+            _interval_default(interval_key, {**current, interval_key: max(min_interval, int(current.get(interval_key, 10 if platform == "weathercloud" else 5)))}):
+                vol.All(vol.Coerce(int), vol.Range(min=min_interval, max=MAX_INTERVAL))
+        }
+        fields.update(_sensor_schema(current, prefix=prefix, legacy=(platform == "openweather"), selected_fields=allowed))
         return self.async_show_form(step_id="init", data_schema=vol.Schema(fields))

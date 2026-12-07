@@ -30,8 +30,8 @@
         }
       },
       "add_platform": {
-        "title": "Add another publishing platform",
-        "description": "Choose which destination you want to add as a separate publisher configuration.",
+        "title": "Choose a publishing platform",
+        "description": "Select the weather network you want to connect. Each destination has its own credentials, sensor mappings, upload interval, and diagnostics.",
         "data": {
           "platform": "Publishing platform"
         }
@@ -84,31 +84,31 @@
         }
       },
       "wu_measurements": {
-        "title": "Weather Underground · Sensor mapping",
-        "description": "Choose the Home Assistant sensors to publish to Weather Underground. All fields are optional. Only fields supported by the PWS upload protocol are shown.",
+        "title": "Weather Underground · Measurement setup",
+        "description": "Select the Home Assistant sensors for the measurements you want to publish. Choose only sensors you have available; every field is optional. Labels include the expected units.",
         "data": {
           "wu_temperature": "Air temperature (°C)",
-          "wu_humidity": "Outdoor humidity (%)",
+          "wu_humidity": "Outdoor relative humidity (%)",
           "wu_wind_speed": "Wind speed (m/s)",
           "wu_wind_gust": "Wind gust (m/s)",
           "wu_wind_deg": "Wind direction (°)",
           "wu_pressure": "Atmospheric pressure (hPa)",
-          "wu_rain_1h": "Rainfall in the last hour (mm)",
+          "wu_rain_1h": "Rainfall – last hour (mm)",
           "wu_dew_point": "Dew point (°C)",
           "wu_visibility_distance": "Visibility (km)",
-          "wu_uv": "UV index",
+          "wu_uv": "Ultraviolet (UV) index",
           "wu_solar_radiation": "Solar radiation (W/m²)",
           "wu_soil_temperature": "Soil temperature (°C)",
           "wu_soil_moisture": "Soil moisture (%)",
           "wu_leaf_wetness": "Leaf wetness (%)",
           "wu_indoor_temperature": "Indoor temperature (°C)",
-          "wu_indoor_humidity": "Indoor humidity (%)",
-          "wu_wind_speed_avg_2m": "2-minute average wind speed (m/s)",
-          "wu_wind_direction_avg_2m": "2-minute average wind direction (°)",
-          "wu_wind_gust_10m": "10-minute wind gust (m/s)",
+          "wu_indoor_humidity": "Indoor relative humidity (%)",
+          "wu_wind_speed_avg_2m": "Average wind speed – 2 minutes (m/s)",
+          "wu_wind_direction_avg_2m": "Average wind direction – 2 minutes (°)",
+          "wu_wind_gust_10m": "Maximum wind gust – 10 minutes (m/s)",
           "wu_rain_daily": "Daily rainfall (mm)",
-          "wu_aq_pm25": "PM2.5 concentration (µg/m³)",
-          "wu_aq_pm10": "PM10 concentration (µg/m³)",
+          "wu_aq_pm25": "Fine particulate matter – PM2.5 (µg/m³)",
+          "wu_aq_pm10": "Coarse particulate matter – PM10 (µg/m³)",
           "wu_aq_ozone": "Ozone concentration (ppb)",
           "wu_aq_co": "Carbon monoxide (ppm)",
           "wu_aq_no": "Nitric oxide (ppb)",
@@ -153,6 +153,71 @@
           "heat_index": "Heat index (°C)",
           "visibility_distance": "Visibility distance (km)"
         }
+      },
+      "windy": {
+        "title": "Windy Stations · Connection",
+        "description": "Enter the station ID and the station password shown in Windy → My Stations. This is the station password, not your account API key. Windy Stations API v2 enforces a minimum five-minute update interval.",
+        "data": {
+          "windy_station_id": "Windy station ID",
+          "windy_station_password": "Windy station password",
+          "windy_interval": "Publishing interval (minutes)"
+        }
+      },
+      "windy_measurements": {
+        "title": "Windy Stations · Sensor mapping",
+        "description": "Choose independent Home Assistant sensors for this Windy station. Leave unavailable measurements blank.",
+        "data": {
+          "windy_temperature": "Air temperature (°C)",
+          "windy_humidity": "Relative humidity (%)",
+          "windy_wind_speed": "Wind speed (m/s)",
+          "windy_wind_deg": "Wind direction (°)",
+          "windy_wind_gust": "Wind gust (m/s)",
+          "windy_pressure": "Atmospheric pressure (hPa)",
+          "windy_dew_point": "Dew point (°C)",
+          "windy_uv": "UV index",
+          "windy_rain_daily": "Daily rainfall (mm)"
+        }
+      },
+      "weathercloud": {
+        "title": "Weathercloud · Connection",
+        "description": "Enter the Weathercloud device WID and device key. Basic accounts accept updates every 10 minutes; Pro and Premium plans may allow one-minute updates.",
+        "data": {
+          "weathercloud_wid": "Weathercloud device ID (WID)",
+          "weathercloud_key": "Weathercloud device key",
+          "weathercloud_interval": "Publishing interval (minutes)"
+        }
+      },
+      "weathercloud_measurements": {
+        "title": "Weathercloud · Sensor mapping",
+        "description": "Select the Home Assistant sensors for this Weathercloud device. Each field is mapped independently from your other publishing platforms. Units and required scaling are handled automatically.",
+        "data": {
+          "wc_temperature": "Outdoor temperature (°C)",
+          "wc_humidity": "Outdoor relative humidity (%)",
+          "wc_pressure": "Atmospheric pressure (hPa)",
+          "wc_wind_speed": "Wind speed (m/s)",
+          "wc_wind_deg": "Wind direction (°)",
+          "wc_rain_daily": "Daily rainfall (mm)",
+          "wc_rain_rate": "Rain rate (mm/h)",
+          "wc_et_daily": "Evapotranspiration – daily total (mm)",
+          "wc_solar_radiation": "Solar radiation (W/m²)",
+          "wc_uv": "UV index",
+          "wc_soil_moisture_cb": "Soil moisture (centibars)",
+          "wc_leaf_wetness_index": "Leaf wetness index",
+          "wc_aqi": "Air quality index (US AQI)",
+          "wc_aq_pm25": "PM2.5 (µg/m³)",
+          "wc_aq_pm10": "PM10 (µg/m³)",
+          "wc_aq_co": "Carbon monoxide (ppb)",
+          "wc_aq_no": "Nitric oxide (ppb)",
+          "wc_aq_no2": "Nitrogen dioxide (ppb)",
+          "wc_aq_so2": "Sulfur dioxide (ppb)",
+          "wc_aq_ozone": "Ozone (ppb)",
+          "wc_noise": "Environmental noise (dB)",
+          "wc_power_supply": "Power supply voltage (V)",
+          "wc_station_battery": "Station battery voltage (V)",
+          "wc_dew_point": "Dew point (°C)",
+          "wc_indoor_temperature": "Indoor temperature (°C)",
+          "wc_indoor_humidity": "Indoor relative humidity (%)"
+        }
       }
     },
     "error": {
@@ -160,7 +225,9 @@
       "cannot_connect": "Could not communicate with OpenWeather. Check your internet connection and try again.",
       "invalid_location": "Enter valid latitude, longitude and altitude values.",
       "no_station_id": "OpenWeather did not return a station ID. Check your account access and try again.",
-      "invalid_wu_credentials": "Enter both the PWS Station ID and Station Key."
+      "invalid_wu_credentials": "Enter both the PWS Station ID and Station Key.",
+      "invalid_windy_credentials": "Enter both the Windy station ID and station password.",
+      "invalid_weathercloud_credentials": "Enter both the Weathercloud device ID (WID) and device key."
     },
     "abort": {
       "already_configured": "This publisher is already configured.",
@@ -170,8 +237,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "Publisher configuration · Sensor mapping",
-        "description": "Select the Home Assistant entities for this destination. Fields are grouped by the selected platform; leave unused measurements empty.",
+        "title": "Publisher · Sensor configuration",
+        "description": "Update this destination’s sensor mappings and publishing interval. These selections are independent from all other configured platforms.",
         "data": {
           "interval": "Publishing interval (minutes)",
           "temperature": "Air temperature (°C)",
@@ -195,12 +262,12 @@
           "wu_station_key": "Weather Underground PWS Station Key",
           "wu_interval": "Weather Underground publishing interval (minutes)",
           "wu_temperature": "Air temperature (°C)",
-          "wu_humidity": "Outdoor humidity (%)",
+          "wu_humidity": "Outdoor relative humidity (%)",
           "wu_wind_speed": "Wind speed (m/s)",
           "wu_wind_gust": "Wind gust (m/s)",
           "wu_wind_deg": "Wind direction (°)",
           "wu_pressure": "Atmospheric pressure (hPa)",
-          "wu_rain_1h": "Rainfall in the last hour (mm)",
+          "wu_rain_1h": "Rainfall – last hour (mm)",
           "wu_rain_6h": "Weather Underground rainfall sensor (6 hours)",
           "wu_rain_24h": "Weather Underground rainfall sensor (24 hours)",
           "wu_snow_1h": "Weather Underground snowfall sensor (1 hour)",
@@ -210,24 +277,61 @@
           "wu_humidex": "Weather Underground humidex sensor",
           "wu_heat_index": "Weather Underground heat index sensor",
           "wu_visibility_distance": "Visibility (km)",
-          "wu_uv": "UV index",
+          "wu_uv": "Ultraviolet (UV) index",
           "wu_solar_radiation": "Solar radiation (W/m²)",
           "wu_soil_temperature": "Soil temperature (°C)",
           "wu_soil_moisture": "Soil moisture (%)",
           "wu_leaf_wetness": "Leaf wetness (%)",
           "wu_indoor_temperature": "Indoor temperature (°C)",
-          "wu_indoor_humidity": "Indoor humidity (%)",
-          "wu_wind_speed_avg_2m": "2-minute average wind speed (m/s)",
-          "wu_wind_direction_avg_2m": "2-minute average wind direction (°)",
-          "wu_wind_gust_10m": "10-minute wind gust (m/s)",
+          "wu_indoor_humidity": "Indoor relative humidity (%)",
+          "wu_wind_speed_avg_2m": "Average wind speed – 2 minutes (m/s)",
+          "wu_wind_direction_avg_2m": "Average wind direction – 2 minutes (°)",
+          "wu_wind_gust_10m": "Maximum wind gust – 10 minutes (m/s)",
           "wu_rain_daily": "Daily rainfall (mm)",
-          "wu_aq_pm25": "PM2.5 concentration (µg/m³)",
-          "wu_aq_pm10": "PM10 concentration (µg/m³)",
+          "wu_aq_pm25": "Fine particulate matter – PM2.5 (µg/m³)",
+          "wu_aq_pm10": "Coarse particulate matter – PM10 (µg/m³)",
           "wu_aq_ozone": "Ozone concentration (ppb)",
           "wu_aq_co": "Carbon monoxide (ppm)",
           "wu_aq_no": "Nitric oxide (ppb)",
           "wu_aq_no2": "Nitrogen dioxide (ppb)",
-          "wu_aq_so2": "Sulfur dioxide (ppb)"
+          "wu_aq_so2": "Sulfur dioxide (ppb)",
+          "windy_interval": "Windy publishing interval (minutes; minimum 5)",
+          "weathercloud_interval": "Weathercloud publishing interval (minutes; Basic plan minimum 10)",
+          "windy_temperature": "Air temperature (°C)",
+          "windy_humidity": "Relative humidity (%)",
+          "windy_wind_speed": "Wind speed (m/s)",
+          "windy_wind_deg": "Wind direction (°)",
+          "windy_wind_gust": "Wind gust (m/s)",
+          "windy_pressure": "Atmospheric pressure (hPa)",
+          "windy_dew_point": "Dew point (°C)",
+          "windy_uv": "UV index",
+          "windy_rain_daily": "Daily rainfall (mm)",
+          "wc_temperature": "Outdoor temperature (°C)",
+          "wc_humidity": "Outdoor relative humidity (%)",
+          "wc_pressure": "Atmospheric pressure (hPa)",
+          "wc_wind_speed": "Wind speed (m/s)",
+          "wc_wind_deg": "Wind direction (°)",
+          "wc_rain_daily": "Daily rainfall (mm)",
+          "wc_rain_rate": "Rain rate (mm/h)",
+          "wc_et_daily": "Evapotranspiration – daily total (mm)",
+          "wc_solar_radiation": "Solar radiation (W/m²)",
+          "wc_uv": "UV index",
+          "wc_soil_moisture_cb": "Soil moisture (centibars)",
+          "wc_leaf_wetness_index": "Leaf wetness index",
+          "wc_aqi": "Air quality index (US AQI)",
+          "wc_aq_pm25": "PM2.5 (µg/m³)",
+          "wc_aq_pm10": "PM10 (µg/m³)",
+          "wc_aq_co": "Carbon monoxide (ppb)",
+          "wc_aq_no": "Nitric oxide (ppb)",
+          "wc_aq_no2": "Nitrogen dioxide (ppb)",
+          "wc_aq_so2": "Sulfur dioxide (ppb)",
+          "wc_aq_ozone": "Ozone (ppb)",
+          "wc_noise": "Environmental noise (dB)",
+          "wc_power_supply": "Power supply voltage (V)",
+          "wc_station_battery": "Station battery voltage (V)",
+          "wc_dew_point": "Dew point (°C)",
+          "wc_indoor_temperature": "Indoor temperature (°C)",
+          "wc_indoor_humidity": "Indoor relative humidity (%)"
         }
       }
     }

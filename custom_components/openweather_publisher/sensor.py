@@ -66,7 +66,7 @@ class PublisherStatusSensor(_BasePublisherSensor):
         super().__init__(entry, publisher_platform, "status")
         self._attr_name = (
             "Upload status" if publisher_platform == "openweather"
-            else "Weather Underground upload status"
+            else f"{publisher_platform.replace('_', ' ').title()} upload status"
         )
 
     @property
@@ -99,7 +99,7 @@ class PublisherLastUploadSensor(_BasePublisherSensor):
         super().__init__(entry, publisher_platform, "last_upload")
         self._attr_name = (
             "Last successful upload" if publisher_platform == "openweather"
-            else "Weather Underground last successful upload"
+            else f"{publisher_platform.replace('_', ' ').title()} last successful upload"
         )
 
     @property

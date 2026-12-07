@@ -1,4 +1,4 @@
-"""Publish selected Home Assistant sensors to OpenWeather and Weather Underground."""
+"""Publish selected Home Assistant weather sensors to four weather networks."""
 from __future__ import annotations
 
 import logging
@@ -13,12 +13,14 @@ from homeassistant.util import dt as dt_util
 
 from .api import (
     OpenWeatherAuthError, OpenWeatherClient, OpenWeatherError,
-    PublisherAuthError, PublisherError, WeatherUndergroundClient,
+    PublisherAuthError, PublisherError, WeatherUndergroundClient, WindyClient, WeathercloudClient,
 )
 from .const import (
     CONF_API_KEY, CONF_INTERVAL, CONF_PLATFORMS, CONF_STATION_ID,
     CONF_WU_INTERVAL, CONF_WU_STATION_ID, CONF_WU_STATION_KEY,
     DOMAIN, PLATFORMS, SENSOR_FIELDS, OPENWEATHER_FIELDS, WEATHER_UNDERGROUND_FIELDS,
+    WINDY_FIELDS, WEATHERCLOUD_FIELDS, CONF_WINDY_STATION_ID, CONF_WINDY_PASSWORD,
+    CONF_WINDY_INTERVAL, CONF_WC_WID, CONF_WC_KEY, CONF_WC_INTERVAL,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,8 +41,12 @@ def _enabled_platforms(config: dict) -> list[str]:
             configured.append("openweather")
         if config.get(CONF_WU_STATION_ID) and config.get(CONF_WU_STATION_KEY):
             configured.append("weatherunderground")
+        if config.get(CONF_WINDY_STATION_ID) and config.get(CONF_WINDY_PASSWORD):
+            configured.append("windy")
+        if config.get(CONF_WC_WID) and config.get(CONF_WC_KEY):
+            configured.append("weathercloud")
     return [
-        platform for platform in ("openweather", "weatherunderground")
+        platform for platform in ("openweather", "weatherunderground", "windy", "weathercloud")
         if platform in configured
     ]
 
@@ -106,9 +112,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "upload_count": 0, "failure_count": 0,
             }
 
-    async def collect(prefix: str):
+    if "windy" in enabled:
+        runtime["platforms"]["windy"] = {
+            "client": WindyClient(session, config[CONF_WINDY_STATION_ID], config[CONF_WINDY_PASSWORD]),
+            "status": "Waiting for first upload", "last_upload": None, "last_attempt": None,
+            "last_error": None, "last_http_status": None, "last_measurement": {},
+            "selected_entities": {}, "upload_count": 0, "failure_count": 0,
+        }
+
+    if "weathercloud" in enabled:
+        runtime["platforms"]["weathercloud"] = {
+            "client": WeathercloudClient(session, config[CONF_WC_WID], config[CONF_WC_KEY]),
+            "status": "Waiting for first upload", "last_upload": None, "last_attempt": None,
+            "last_error": None, "last_http_status": None, "last_measurement": {},
+            "selected_entities": {}, "upload_count": 0, "failure_count": 0,
+        }
+
+    async def collect(prefix: str, allowed_fields=None):
         values, selected, missing, invalid = {}, {}, [], []
-        allowed_fields = OPENWEATHER_FIELDS if prefix == "ow" else WEATHER_UNDERGROUND_FIELDS
+        if allowed_fields is None:
+            allowed_fields = {
+                "ow": OPENWEATHER_FIELDS, "wu": WEATHER_UNDERGROUND_FIELDS,
+                "windy": WINDY_FIELDS, "wc": WEATHERCLOUD_FIELDS,
+            }[prefix]
         for field in allowed_fields:
             label, _device_class, _unit = SENSOR_FIELDS[field]
             entity_id = _selected_entity(config, prefix, field)
@@ -128,6 +154,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     raise ValueError("humidity must be between 0 and 100%")
                 if field == "wind_deg" and not 0 <= value <= 360:
                     raise ValueError("wind direction must be between 0 and 360 degrees")
+                if field == "wind_deg" and prefix == "wc" and value > 359:
+                    raise ValueError("Weathercloud wind direction must be between 0 and 359 degrees")
                 if field == "pressure" and value <= 0:
                     raise ValueError("pressure must be greater than zero")
                 if field in ("soil_moisture", "leaf_wetness", "indoor_humidity") and not 0 <= value <= 100:
@@ -140,8 +168,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "uv", "solar_radiation", "soil_moisture", "leaf_wetness",
                     "wind_speed_avg_2m", "wind_gust_10m", "rain_daily",
                     "aq_pm25", "aq_pm10", "aq_ozone", "aq_co", "aq_no", "aq_no2", "aq_so2",
+                    "et_daily", "rain_rate", "aqi", "noise", "power_supply", "station_battery",
+                    "soil_moisture_cb", "leaf_wetness_index",
                 ) and value < 0:
                     raise ValueError(f"{label} cannot be negative")
+                weathercloud_limits = {
+                    "temperature": (-40, 60), "dew_point": (-40, 60),
+                    "indoor_temperature": (-40, 60), "humidity": (0, 100),
+                    "indoor_humidity": (0, 100), "pressure": (900, 1100),
+                    "wind_speed": (0, 60), "wind_deg": (0, 359),
+                    "rain_daily": (0, 1000), "rain_rate": (0, 100),
+                    "et_daily": (0, 100), "solar_radiation": (0, 2000),
+                    "uv": (0, 16), "soil_moisture_cb": (0, 200),
+                    "leaf_wetness_index": (0, 15), "aqi": (0, 500),
+                    "aq_pm25": (0, 2000), "aq_pm10": (0, 5000),
+                    "aq_co": (0, 10000), "aq_no": (0, 2000),
+                    "aq_no2": (0, 2000), "aq_so2": (0, 2000),
+                    "aq_ozone": (0, 2000), "noise": (0, 120),
+                    "power_supply": (0, 24), "station_battery": (0, 24),
+                }
+                if prefix == "wc" and field in weathercloud_limits:
+                    lower, upper = weathercloud_limits[field]
+                    if not lower <= value <= upper:
+                        raise ValueError(f"{label} must be between {lower} and {upper}")
                 values[field] = round(value, 2)
             except (ValueError, TypeError) as err:
                 invalid.append(f"{label} ({entity_id}): invalid numeric value ({err})")
@@ -274,6 +323,73 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER.warning("Weather Underground upload failed: %s", err)
         _refresh_diagnostics(runtime)
 
+    async def publish_windy(_now=None):
+        state = runtime["platforms"].get("windy")
+        if state is None:
+            return
+        values, selected, missing, invalid = await collect("windy", WINDY_FIELDS)
+        state.update(last_attempt=dt_util.utcnow(), selected_entities=selected, last_measurement=values, last_http_status=None)
+        payload = {"ts": int(dt_util.utcnow().timestamp())}
+        for source, target in (("temperature", "temp"), ("humidity", "rh"), ("wind_speed", "wind"),
+                               ("wind_deg", "winddir"), ("wind_gust", "gust"), ("dew_point", "dewpoint"),
+                               ("uv", "uv"), ("rain_daily", "precip")):
+            if source in values:
+                payload[target] = values[source]
+        if "pressure" in values:
+            payload["mbar"] = values["pressure"]
+        if len(payload) == 1:
+            state.update(status="No valid measurements", last_error="; ".join(missing + invalid) or "Select at least one Windy measurement.")
+            _refresh_diagnostics(runtime)
+            return
+        try:
+            response = await state["client"].send_observation(payload)
+            state.update(status="Upload accepted", last_upload=dt_util.utcnow(), last_http_status=200,
+                         last_response=response, last_error="; ".join(missing + invalid) or None,
+                         upload_count=state["upload_count"] + 1)
+        except (PublisherAuthError, PublisherError) as err:
+            state.update(status="Upload failed", last_error=str(err), failure_count=state["failure_count"] + 1)
+        _refresh_diagnostics(runtime)
+
+    def weathercloud_payload(values: dict) -> dict:
+        payload = {}
+        # Weathercloud documents scaled integer units for several fields.
+        scale10 = {"temperature": "temp", "dew_point": "dew", "indoor_temperature": "tempin",
+                   "humidity": "hum", "indoor_humidity": "humin", "pressure": "bar",
+                   "wind_speed": "wspd", "rain_daily": "rain", "rain_rate": "rainrate",
+                   "et_daily": "et", "solar_radiation": "solarrad", "uv": "uvi",
+                   "noise": "noise", "power_supply": "pwrsply", "station_battery": "battery"}
+        for source, target in scale10.items():
+            if source in values:
+                payload[target] = int(round(values[source] * 10))
+        for source, target in (("wind_deg", "wdir"), ("soil_moisture_cb", "soilmoist"),
+                               ("leaf_wetness_index", "leafwet"), ("aqi", "aqi"),
+                               ("aq_pm25", "pm25"), ("aq_pm10", "pm10"), ("aq_co", "co"),
+                               ("aq_no", "no"), ("aq_no2", "no2"), ("aq_so2", "so2"),
+                               ("aq_ozone", "o3")):
+            if source in values:
+                payload[target] = int(round(values[source]))
+        return payload
+
+    async def publish_weathercloud(_now=None):
+        state = runtime["platforms"].get("weathercloud")
+        if state is None:
+            return
+        values, selected, missing, invalid = await collect("wc", WEATHERCLOUD_FIELDS)
+        state.update(last_attempt=dt_util.utcnow(), selected_entities=selected, last_measurement=values, last_http_status=None)
+        payload = weathercloud_payload(values)
+        if not payload:
+            state.update(status="No valid measurements", last_error="; ".join(missing + invalid) or "Select at least one Weathercloud measurement.")
+            _refresh_diagnostics(runtime)
+            return
+        try:
+            response = await state["client"].send_observation(payload)
+            state.update(status="Upload successful", last_upload=dt_util.utcnow(), last_http_status=200,
+                         last_response=response, last_error="; ".join(missing + invalid) or None,
+                         upload_count=state["upload_count"] + 1)
+        except (PublisherAuthError, PublisherError) as err:
+            state.update(status="Upload failed", last_error=str(err), failure_count=state["failure_count"] + 1)
+        _refresh_diagnostics(runtime)
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     callbacks = []
@@ -287,6 +403,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             publish_weather_underground,
             timedelta(minutes=int(config.get(CONF_WU_INTERVAL, 5))),
         ))
+
+    if "windy" in runtime["platforms"]:
+        callbacks.append((publish_windy, timedelta(minutes=max(5, int(config.get(CONF_WINDY_INTERVAL, 5))))))
+    if "weathercloud" in runtime["platforms"]:
+        callbacks.append((publish_weathercloud, timedelta(minutes=int(config.get(CONF_WC_INTERVAL, 10)))))
 
     # Run only after sensor entities have been added to Home Assistant.
     for publish_callback, interval in callbacks:

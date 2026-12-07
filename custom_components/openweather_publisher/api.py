@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import aiohttp
 
-from .const import BASE_URL, WU_UPLOAD_URL
+from .const import BASE_URL, WU_UPLOAD_URL, WINDY_API_URL, WEATHERCLOUD_API_URL
 
 
 class PublisherError(Exception):
@@ -120,3 +120,54 @@ class WeatherUndergroundClient:
             raise PublisherError(
                 "Could not connect to Weather Underground (network error or timeout)."
             ) from err
+
+
+class WindyClient:
+    """Windy Stations API v2 observation uploader."""
+
+    def __init__(self, session: aiohttp.ClientSession, station_id: str, password: str):
+        self._session = session
+        self._station_id = station_id
+        self._password = password
+
+    async def send_observation(self, observation: dict) -> str:
+        params = {"id": self._station_id, **observation}
+        try:
+            async with self._session.get(
+                WINDY_API_URL, params=params,
+                headers={"Authorization": f"Bearer {self._password}"},
+                timeout=aiohttp.ClientTimeout(total=25),
+            ) as response:
+                body = (await response.text()).strip()
+                if response.status in (401, 403):
+                    raise PublisherAuthError("Windy rejected the station password.")
+                if response.status >= 400:
+                    raise PublisherError(f"Windy returned HTTP {response.status}: {body[:250]}")
+                return body or f"HTTP {response.status}"
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise PublisherError("Could not connect to Windy Stations (network error or timeout).") from err
+
+
+class WeathercloudClient:
+    """Weathercloud API v1.0 uploader."""
+
+    def __init__(self, session: aiohttp.ClientSession, wid: str, key: str):
+        self._session = session
+        self._wid = wid
+        self._key = key
+
+    async def send_observation(self, observation: dict) -> str:
+        params = {"wid": self._wid, "key": self._key, **observation}
+        try:
+            async with self._session.get(
+                WEATHERCLOUD_API_URL, params=params,
+                timeout=aiohttp.ClientTimeout(total=25),
+            ) as response:
+                body = (await response.text()).strip()
+                if response.status in (401, 403) or body == "401":
+                    raise PublisherAuthError("Weathercloud rejected the WID or device key.")
+                if response.status >= 400 or body not in ("200", ""):
+                    raise PublisherError(f"Weathercloud rejected the upload (HTTP {response.status}, response {body[:120] or 'empty'}).")
+                return body or f"HTTP {response.status}"
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise PublisherError("Could not connect to Weathercloud (network error or timeout).") from err
