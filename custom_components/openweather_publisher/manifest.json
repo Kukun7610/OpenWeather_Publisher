@@ -7,6 +7,6 @@
   "config_flow": true,
   "documentation": "https://github.com/Kukun7610/OpenWeather_Publisher",
   "iot_class": "cloud_push",
-  "version": "1.6.2",
+  "version": "1.7.2",
   "requirements": []
 }

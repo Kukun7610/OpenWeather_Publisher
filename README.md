@@ -6,21 +6,27 @@
 <p align="center">A multi-platform weather-station publisher for Home Assistant.</p>
 
 <p align="center">
+  <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=openweather_publisher"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Open your Home Assistant instance and start setting up OpenWeather Publisher."></a>
+</p>
+
+<p align="center">
   <a href="https://hacs.xyz/"><img src="https://img.shields.io/badge/HACS-Custom-orange.svg" alt="HACS"></a>
-  <img src="https://img.shields.io/badge/version-1.6.2-blue.svg" alt="Version 1.6.2">
+  <img src="https://img.shields.io/badge/version-1.7.2-blue.svg" alt="Version 1.7.2">
   <img src="https://img.shields.io/badge/Home%20Assistant-custom%20integration-41BDF5.svg" alt="Home Assistant integration">
 </p>
 
-OpenWeather Publisher connects the weather sensors already available in Home Assistant to external weather-station networks. It supports four publishing destinations:
+OpenWeather Publisher connects the weather sensors already available in Home Assistant to external weather-station networks. It supports six publishing destinations:
 
 - [OpenWeather Weather Stations API 3.0](https://openweathermap.org/stations)
 - [Weather Underground Personal Weather Station (PWS)](https://www.wunderground.com/)
 - [Windy Stations](https://stations.windy.com/)
 - [Weathercloud](https://weathercloud.net/)
+- [PWSWeather](https://www.pwsweather.com/)
+- [CWOP](https://wxqa.com/)
 
 It works with sensors provided by ESPHome, ESP32/ESP8266 projects, DIY weather stations, and other Home Assistant integrations. No special firmware is required: the integration reads selected Home Assistant sensor entities and prepares a separate upload for each configured destination.
 
-> **Version 1.6.2:** Adds Windy Stations and Weathercloud publishers. Each platform is configured as its own integration entry, with independent credentials, sensor mappings, publishing interval, and diagnostics.
+> **Version 1.7.2:** Adds consistent publisher logging, safe scheduler isolation, and clarified Weathercloud electrical telemetry. Includes the six publishers introduced in v1.7.1. All destinations are configured as separate integration entries with independent credentials or station identity, sensor mappings, publishing intervals, and diagnostics.
 
 ---
 
@@ -43,7 +49,7 @@ It works with sensors provided by ESPHome, ESP32/ESP8266 projects, DIY weather s
 
 ## Features
 
-- **Four publishing destinations** – OpenWeather, Weather Underground, Windy Stations, and Weathercloud.
+- **Six publishing destinations** – OpenWeather, Weather Underground, Windy Stations, Weathercloud, PWSWeather, and CWOP.
 - **Independent sensor mappings** – Select a different Home Assistant entity for the same measurement on each platform.
 - **Independent credentials** – Each destination stores its own station/device credentials.
 - **Independent schedules** – Each publisher has its own upload interval.
@@ -52,7 +58,7 @@ It works with sensors provided by ESPHome, ESP32/ESP8266 projects, DIY weather s
 - **Measurement validation** – Checks numeric values and selected measurement ranges before publishing.
 - **Unit conversion and payload formatting** – Converts supported readings to the destination's expected representation.
 - **Platform-specific diagnostics** – Exposes upload status and last successful upload for each configured destination.
-- **Legacy OpenWeather compatibility** – Existing v1.5.6 OpenWeather configuration entries are migrated to the newer entry format while retaining their existing sensor selections.
+- **Legacy OpenWeather compatibility** – Existing v1.4.1 OpenWeather configuration entries are migrated to the newer entry format while retaining their existing sensor selections.
 
 ## How the integration is organised
 
@@ -80,9 +86,11 @@ Adding or editing one destination does not intentionally reuse the sensor mappin
 | OpenWeather | API key, station name and location | Weather Stations API 3.0 | Configurable in minutes |
 | Weather Underground | PWS Station ID and Station Key | PWS `updateraw` upload | Configurable in minutes |
 | Windy Stations | Station ID and station password | Stations API v2 observation endpoint | Minimum 5 minutes |
-| Weathercloud | Device WID and Key | Weathercloud API v1.0 | Configurable in minutes; account limits apply |
+| Weathercloud | Device WID and Key | Weathercloud API v1.0 | Minimum 10 minutes in this release |
+| PWSWeather | PWS Station ID and upload API key | PWSWeather `submitwx` endpoint (WU-compatible fields) | Configurable in minutes |
+| CWOP | Assigned CWOP ID and station coordinates | APRS-IS TCP weather packet | Minimum 5 minutes |
 
-**Account limits matter.** Weathercloud's allowed update frequency depends on its service plan. Set an interval that your Weathercloud account permits. Windy Stations requires at least five minutes between station updates.
+**Account limits matter.** This release enforces a 10-minute minimum Weathercloud interval for compatibility with Basic accounts. Pro/Premium one-minute publishing is not enabled in this release. Windy Stations requires at least five minutes between station updates. CWOP reports must not be sent faster than once every five minutes.
 
 ### OpenWeather
 
@@ -96,6 +104,26 @@ Weather Underground setup uses your Personal Weather Station's **Station ID** an
 
 Official service: [Weather Underground](https://www.wunderground.com/).
 
+### PWSWeather
+
+PWSWeather uses the Weather Underground-compatible Personal Weather Station measurement set exposed by the integration, including temperature, humidity, wind, pressure, rainfall, dew point, UV, solar radiation, soil/indoor observations, and selected air-quality fields. Only selected fields with valid numeric readings are sent. Confirm the supported fields and units against your PWSWeather station account before enabling less-common observations.
+
+### CWOP
+
+| Measurement | APRS field | Expected source unit / handling |
+|---|---|---|
+| Wind direction | Course slot | Degrees true; required field, dots if unavailable |
+| Wind speed | `/` | m/s converted to mph; required field, dots if unavailable |
+| Wind gust | `g` | m/s converted to mph; required field, dots if unavailable |
+| Air temperature | `t` | °C converted to °F; required field, dots if unavailable |
+| Rainfall — last hour | `r` | mm converted to hundredths of inches |
+| Rainfall — last 24 hours | `p` | mm converted to hundredths of inches |
+| Rainfall — since midnight | `P` | mm converted to hundredths of inches |
+| Relative humidity | `h` | %; 100% is encoded as `h00` |
+| Mean sea-level pressure | `b` | hPa converted to tenths of hPa; do not map raw station pressure |
+
+CWOP's APRS weather format uses fixed-width fields. A field that is not selected or available is sent using dot placeholders. The wind direction, wind speed, gust, and temperature positions remain present in the packet.
+
 ### Windy Stations
 
 Windy setup uses the **Station ID** and the station-specific password from your Windy Stations account. It does not ask for your OpenWeather API key. The integration sends observations through the Windy Stations API v2 endpoint.
@@ -105,13 +133,26 @@ Official portal and documentation:
 - [Windy Stations](https://stations.windy.com/)
 - [Windy Stations API reference](https://stations.windy.com/api-reference)
 
-### Weathercloud
+### PWSWeather
+
+PWSWeather setup uses the station ID and upload API key shown for your PWSWeather station. The integration sends observations through the PWSWeather `submitwx` endpoint using Weather Underground-compatible parameter names and metric-to-imperial conversions.
+
+Official references: [PWSWeather](https://www.pwsweather.com/) · [PWSWeather FAQ](https://www.pwsweather.com/frequently-asked-questions/)
+
+### CWOP
+
+CWOP setup requires an assigned CWOP station ID (for example `EW1234`) and station coordinates in decimal degrees. The integration transmits an APRS weather packet to `cwop.aprs.net:14580` using the CWOP passcode `-1`. Reporting is limited to one packet every five minutes or slower.
+
+Map a **mean-sea-level pressure (MSLP)** sensor, not raw station pressure. APRS weather packets require fixed-width fields; unavailable readings are represented by dots. TCP transmission does not prove that CWOP/MADIS has quality-checked or published the observation.
+
+Official references: [CWOP](https://wxqa.com/) · [APRS-IS connection specification](https://www.aprs-is.net/connecting.aspx)
+
+## Weathercloud
 
 Weathercloud setup uses the device **WID** and **Key** shown in the Weathercloud device settings. These are separate from credentials for the other platforms. The integration formats selected observations using Weathercloud's API field names and scaling conventions.
 
 Official references:
 
-- [Weathercloud](https://weathercloud.net/)
 - [Weathercloud API](https://weathercloud.net/en/api)
 
 ---
@@ -176,6 +217,8 @@ Repeat these steps for each publishing destination you want to use.
    - Weather Underground
    - Windy Stations
    - Weathercloud
+   - PWSWeather
+   - CWOP
 
 ### Step 2 — Enter destination credentials
 
@@ -187,6 +230,8 @@ Enter the credentials required by the selected platform:
 | Weather Underground | PWS Station ID, PWS Station Key |
 | Windy Stations | Station ID, station password |
 | Weathercloud | Device WID, device Key |
+| PWSWeather | PWS Station ID, upload API key |
+| CWOP | Assigned CWOP ID, latitude, longitude |
 
 For OpenWeather, use an API key that has Weather Stations API access. The integration attempts to find or create the station using the station name and location information.
 
@@ -203,7 +248,7 @@ All measurement selections are optional. You do not need to populate every field
 
 ### Step 4 — Set the publishing interval
 
-Set the interval for that destination. The Windy interval cannot be less than five minutes in the setup flow. Respect the update-frequency limit of your Weathercloud plan.
+Set the interval for that destination. Windy and CWOP cannot be configured faster than five minutes per observation. Weathercloud is enforced at a minimum of 10 minutes in this release.
 
 ### Step 5 — Add another destination
 
@@ -227,7 +272,7 @@ To change a station's credentials or add a different station, use the relevant p
 
 ## Supported measurements
 
-The measurement selectors are platform-specific. The following lists describe the fields exposed by this integration's v1.6.2 configuration.
+The measurement selectors are platform-specific. The following lists describe the fields exposed by this integration's v1.7.1 configuration.
 
 ### OpenWeather
 
@@ -279,21 +324,41 @@ The measurement selectors are platform-specific. The following lists describe th
 | Carbon monoxide | ppm |
 | Nitric oxide, nitrogen dioxide, sulfur dioxide | ppb |
 
+### PWSWeather
+
+PWSWeather uses the Weather Underground-compatible Personal Weather Station measurement set exposed by the integration, including temperature, humidity, wind, pressure, rainfall, dew point, UV, solar radiation, soil/indoor observations, and selected air-quality fields. Only selected fields with valid numeric readings are sent. Confirm the supported fields and units against your PWSWeather station account before enabling less-common observations.
+
+### CWOP
+
+| Measurement | APRS field | Expected source unit / handling |
+|---|---|---|
+| Wind direction | Course slot | Degrees true; required field, dots if unavailable |
+| Wind speed | `/` | m/s converted to mph; required field, dots if unavailable |
+| Wind gust | `g` | m/s converted to mph; required field, dots if unavailable |
+| Air temperature | `t` | °C converted to °F; required field, dots if unavailable |
+| Rainfall — last hour | `r` | mm converted to hundredths of inches |
+| Rainfall — last 24 hours | `p` | mm converted to hundredths of inches |
+| Rainfall — since midnight | `P` | mm converted to hundredths of inches |
+| Relative humidity | `h` | %; 100% is encoded as `h00` |
+| Mean sea-level pressure | `b` | hPa converted to tenths of hPa; do not map raw station pressure |
+
+CWOP's APRS weather format uses fixed-width fields. A field that is not selected or available is sent using dot placeholders. The wind direction, wind speed, gust, and temperature positions remain present in the packet.
+
 ### Windy Stations
 
 | Measurement | Windy observation field | Expected unit |
 |---|---|---|
 | Air temperature | `temp` | °C |
-| Relative humidity | `rh` | % |
+| Relative humidity | `humidity` | % |
 | Wind speed | `wind` | m/s |
 | Wind direction | `winddir` | degrees |
 | Wind gust | `gust` | m/s |
-| Atmospheric pressure | `mbar` | hPa / mbar |
+| Atmospheric pressure | `pressure` | Pa (converted from hPa) |
 | Dew point | `dewpoint` | °C |
 | UV index | `uv` | index |
-| Daily precipitation | `precip` | mm |
+| Last-hour precipitation | `precip` | mm |
 
-### Weathercloud
+## Weathercloud
 
 | Measurement | Weathercloud field | Expected input unit |
 |---|---|---|
@@ -320,7 +385,7 @@ The measurement selectors are platform-specific. The following lists describe th
 | Power supply voltage | `pwrsply` | V |
 | Station battery voltage | `battery` | V |
 
-**Important:** Selecting a field does not create a sensor. You must already have a corresponding Home Assistant entity. Verify the unit and scale of each source sensor before enabling it. Weathercloud soil moisture is mapped in centibars; do not select a percentage sensor unless it actually reports the unit expected by your station data.
+**Important:** Selecting a field does not create a sensor. You must already have a corresponding Home Assistant entity. The integration checks declared units for supported measurements and skips incompatible sensors rather than silently sending incorrect values. Weathercloud soil moisture is mapped in centibars; do not select a percentage sensor unless it actually reports the unit expected by your station data. Weathercloud CO is in ppb, while Weather Underground/PWSWeather CO is in ppm.
 
 ---
 
@@ -331,7 +396,7 @@ The interval is configured separately for each platform entry.
 - **OpenWeather:** configured in minutes.
 - **Weather Underground:** configured in minutes.
 - **Windy Stations:** minimum 5 minutes.
-- **Weathercloud:** the integration defaults to 10 minutes; use a frequency permitted by your Weathercloud plan.
+- **Weathercloud:** the integration enforces a 10-minute minimum in this release.
 
 At each scheduled cycle, the integration:
 
@@ -411,7 +476,7 @@ An accepted HTTP response is not the same as independently verifying that the me
 
 ### Existing OpenWeather configuration after upgrading
 
-Version 1.6.2 includes a migration for older OpenWeather config entries. Back up Home Assistant before upgrading. Do not delete the existing entry as a routine upgrade step; first confirm that it loads and its selected entities are still present.
+Version 1.7.1 includes a migration for older OpenWeather config entries. Back up Home Assistant before upgrading. Do not delete the existing entry as a routine upgrade step; first confirm that it loads and its selected entities are still present.
 
 ---
 
@@ -447,4 +512,67 @@ This project is distributed under the MIT License.
 
 ---
 
-<p align="center"><strong>OpenWeather Publisher — your Home Assistant weather data, shared with four weather networks.</strong> 🌍</p>
+<p align="center"><strong>OpenWeather Publisher — your Home Assistant weather data, shared with six weather networks.</strong> 🌍</p>
+
+
+
+## Ambient Weather status
+
+Ambient Weather's public developer API documents retrieval of station observations. Its custom upload protocol is designed for compatible physical consoles sending data to a receiver; it does not establish a supported Home Assistant-to-AmbientWeather.net cloud publishing endpoint. Direct Ambient Weather cloud publishing is not enabled in v1.7.1. We will only add it when an authorised, documented third-party upload route is verified.
+
+
+## v1.7.1 reliability corrections
+
+- Weathercloud humidity and indoor humidity are transmitted as plain percentages (0–100), not multiplied by ten. Weathercloud Basic-compatible publishing is limited to a minimum 10-minute interval in this release.
+- Windy Stations API v2 uses `humidity`, `pressure` in Pa, `precip` from the selected last-hour rainfall sensor, and an explicit software type. Upload success and failure responses are logged.
+- Weathercloud requires its documented `200` response body; an empty or non-success body is no longer treated as success.
+- Sensor values must be finite numbers. CWOP coordinate rounding and fixed-width numeric fields are guarded against overflow; login rejection is reported, and logs distinguish transmission from provider ingestion.
+- Windy and Weathercloud now log skipped uploads, accepted uploads and failures.
+
+### Verification scope
+
+This release is syntax-checked and tested with deterministic mocked HTTP/APRS responses and payload boundary tests. No live credentials or provider account data are included. Live ingestion at each external provider must still be confirmed in that provider's station dashboard.
+
+
+## v1.7.2 logging and Weathercloud electrical telemetry
+
+- Consistent publisher-prefixed INFO/WARNING/ERROR messages across all six publishers.
+- DEBUG messages show selected/valid field names and payload field names only; credentials and raw measurement values are not logged.
+- Every configured publisher logs scheduler registration and each publishing attempt.
+- An unexpected exception in one publisher is isolated so other publishers remain scheduled.
+- PWSWeather now logs skipped attempts when no valid measurements are selected.
+- Weathercloud sensor selection labels clearly separate electrical telemetry (station battery and power-supply voltage) from air-quality measurements.
+- Weathercloud electrical voltage fields accept 0–24 V. They represent weather-station power/battery telemetry, not traction-battery pack voltage, SOC, SOH, or individual cell voltages.
+- The existing Weathercloud PM and gas pollutant fields remain available with explicit unit labels.
+
+
+## Enabling detailed Home Assistant logs
+
+The integration writes INFO-level attempt/result messages for each enabled publisher. To see sensor collection and payload-structure DEBUG messages, add the following to `configuration.yaml` (merge it with any existing `logger:` section rather than creating a duplicate):
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.openweather_publisher: debug
+```
+
+Restart Home Assistant after changing logger configuration. DEBUG output intentionally includes selected field names, valid field names, missing/invalid mapping details and payload field names, but does not log API keys, station passwords, raw measurement values, or full authenticated request URLs.
+
+
+## Home Assistant DEBUG logging
+
+The integration writes publisher-prefixed INFO messages for every scheduled publishing attempt and its result. To see DEBUG details about selected/valid sensor field names and prepared payload field names, merge this into your existing `configuration.yaml`:
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.openweather_publisher: debug
+```
+
+Restart Home Assistant after changing logger settings. DEBUG logging deliberately avoids credentials, authenticated URLs and raw sensor measurement values.
+
+## Weathercloud electrical telemetry
+
+Weathercloud exposes station battery voltage and power-supply voltage fields, each limited to 0–24 V. These are presented under clearly labelled electrical telemetry mappings. They are not fields for EV traction-battery pack voltage, battery SOC, SOH, or individual cell voltages; those measurements are not represented by documented Weathercloud parameters.

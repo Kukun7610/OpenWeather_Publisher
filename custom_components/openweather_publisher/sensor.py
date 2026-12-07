@@ -64,10 +64,11 @@ class PublisherStatusSensor(_BasePublisherSensor):
 
     def __init__(self, entry, publisher_platform):
         super().__init__(entry, publisher_platform, "status")
-        self._attr_name = (
-            "Upload status" if publisher_platform == "openweather"
-            else f"{publisher_platform.replace('_', ' ').title()} upload status"
-        )
+        labels = {"openweather": "OpenWeather", "weatherunderground": "Weather Underground",
+                  "windy": "Windy Stations", "weathercloud": "Weathercloud",
+                  "pwsweather": "PWSWeather", "cwop": "CWOP"}
+        self._attr_name = ("Upload status" if publisher_platform == "openweather"
+                           else f"{labels.get(publisher_platform, publisher_platform)} upload status")
 
     @property
     def native_value(self):
@@ -97,10 +98,12 @@ class PublisherLastUploadSensor(_BasePublisherSensor):
 
     def __init__(self, entry, publisher_platform):
         super().__init__(entry, publisher_platform, "last_upload")
-        self._attr_name = (
-            "Last successful upload" if publisher_platform == "openweather"
-            else f"{publisher_platform.replace('_', ' ').title()} last successful upload"
-        )
+        labels = {"openweather": "OpenWeather", "weatherunderground": "Weather Underground",
+                  "windy": "Windy Stations", "weathercloud": "Weathercloud",
+                  "pwsweather": "PWSWeather", "cwop": "CWOP"}
+        self._attr_name = ("Last successful upload" if publisher_platform == "openweather"
+                           else "Last packet transmission" if publisher_platform == "cwop"
+                           else f"{labels.get(publisher_platform, publisher_platform)} last successful upload")
 
     @property
     def native_value(self):

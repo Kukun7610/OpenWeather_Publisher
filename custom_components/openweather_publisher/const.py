@@ -11,6 +11,9 @@ BASE_URL = "https://api.openweathermap.org/data/3.0"
 WU_UPLOAD_URL = "https://weatherstation.wunderground.com/weatherstation/updateweatherstation.php"
 WINDY_API_URL = "https://stations.windy.com/api/v2/observation/update"
 WEATHERCLOUD_API_URL = "https://api.weathercloud.net/v01/set"
+PWSWEATHER_API_URL = "https://pwsupdate.pwsweather.com/api/v1/submitwx"
+CWOP_HOST = "cwop.aprs.net"
+CWOP_PORT = 14580
 
 CONF_API_KEY = "api_key"
 CONF_STATION_NAME = "station_name"
@@ -30,6 +33,13 @@ CONF_WINDY_INTERVAL = "windy_interval"
 CONF_WC_WID = "weathercloud_wid"
 CONF_WC_KEY = "weathercloud_key"
 CONF_WC_INTERVAL = "weathercloud_interval"
+CONF_PWS_STATION_ID = "pwsweather_station_id"
+CONF_PWS_STATION_KEY = "pwsweather_station_key"
+CONF_PWS_INTERVAL = "pwsweather_interval"
+CONF_CWOP_STATION_ID = "cwop_station_id"
+CONF_CWOP_LATITUDE = "cwop_latitude"
+CONF_CWOP_LONGITUDE = "cwop_longitude"
+CONF_CWOP_INTERVAL = "cwop_interval"
 
 PLATFORMS = ["sensor"]
 UPDATE_INTERVAL = timedelta(minutes=DEFAULT_INTERVAL)
@@ -98,8 +108,14 @@ WEATHER_UNDERGROUND_FIELDS = (
 
 WINDY_FIELDS = (
     "temperature", "humidity", "wind_speed", "wind_deg", "wind_gust",
-    "pressure", "dew_point", "uv", "rain_daily",
+    "pressure", "dew_point", "uv", "rain_1h",
 )
+PWSWEATHER_FIELDS = WEATHER_UNDERGROUND_FIELDS
+CWOP_FIELDS = (
+    "temperature", "humidity", "wind_speed", "wind_gust", "wind_deg",
+    "pressure", "rain_1h", "rain_24h", "rain_daily",
+)
+
 WEATHERCLOUD_FIELDS = (
     "temperature", "humidity", "pressure", "wind_speed", "wind_deg",
     "rain_daily", "rain_rate", "et_daily", "solar_radiation", "uv",

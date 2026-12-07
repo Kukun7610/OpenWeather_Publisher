@@ -11,12 +11,14 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import OpenWeatherAuthError, OpenWeatherClient, OpenWeatherError
 from .const import (
-    SENSOR_FIELDS, OPENWEATHER_FIELDS, WEATHER_UNDERGROUND_FIELDS, WINDY_FIELDS, WEATHERCLOUD_FIELDS,
+    SENSOR_FIELDS, OPENWEATHER_FIELDS, WEATHER_UNDERGROUND_FIELDS, WINDY_FIELDS, WEATHERCLOUD_FIELDS, PWSWEATHER_FIELDS, CWOP_FIELDS,
     CONF_ALTITUDE, CONF_API_KEY, CONF_EXTERNAL_ID, CONF_INTERVAL,
     CONF_LATITUDE, CONF_LONGITUDE, CONF_STATION_ID, CONF_STATION_NAME,
     CONF_PLATFORMS, CONF_WU_INTERVAL, CONF_WU_STATION_ID,
     CONF_WU_STATION_KEY, CONF_WINDY_STATION_ID, CONF_WINDY_PASSWORD,
     CONF_WINDY_INTERVAL, CONF_WC_WID, CONF_WC_KEY, CONF_WC_INTERVAL,
+    CONF_PWS_STATION_ID, CONF_PWS_STATION_KEY, CONF_PWS_INTERVAL,
+    CONF_CWOP_STATION_ID, CONF_CWOP_LATITUDE, CONF_CWOP_LONGITUDE, CONF_CWOP_INTERVAL,
     DEFAULT_INTERVAL, DEFAULT_STATION_NAME,
     DOMAIN, MAX_INTERVAL, MIN_INTERVAL,
 )
@@ -61,6 +63,8 @@ def _platform_selector(default):
                 {"value": "weatherunderground", "label": "Weather Underground"},
                 {"value": "windy", "label": "Windy Stations"},
                 {"value": "weathercloud", "label": "Weathercloud"},
+                {"value": "pwsweather", "label": "PWSWeather"},
+                {"value": "cwop", "label": "CWOP"},
             ],
             multiple=True,
             mode=selector.SelectSelectorMode.LIST,
@@ -89,6 +93,8 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "weatherunderground": self.async_step_weatherunderground,
                 "windy": self.async_step_windy,
                 "weathercloud": self.async_step_weathercloud,
+                "pwsweather": self.async_step_pwsweather,
+                "cwop": self.async_step_cwop,
             }
             return await steps[user_input["platform"]]()
         schema = vol.Schema({
@@ -99,6 +105,8 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         {"value": "weatherunderground", "label": "Weather Underground"},
                         {"value": "windy", "label": "Windy Stations"},
                         {"value": "weathercloud", "label": "Weathercloud"},
+                        {"value": "pwsweather", "label": "PWSWeather"},
+                        {"value": "cwop", "label": "CWOP"},
                     ],
                     multiple=False,
                     mode=selector.SelectSelectorMode.DROPDOWN,
@@ -273,7 +281,7 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         schema = vol.Schema({
             vol.Required(CONF_WC_WID): str,
             vol.Required(CONF_WC_KEY): str,
-            vol.Required(CONF_WC_INTERVAL, default=10): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_INTERVAL)),
+            vol.Required(CONF_WC_INTERVAL, default=10): vol.All(vol.Coerce(int), vol.Range(min=10, max=MAX_INTERVAL)),
         })
         return self.async_show_form(step_id="weathercloud", data_schema=schema, errors=errors)
 
@@ -286,6 +294,68 @@ class OpenWeatherPublisherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(title=f"Weathercloud {wid}", data=data)
         return self.async_show_form(step_id="weathercloud_measurements", data_schema=vol.Schema(
             _sensor_schema({}, prefix="wc", selected_fields=WEATHERCLOUD_FIELDS)))
+
+
+    async def async_step_pwsweather(self, user_input=None):
+        """Configure an independent PWSWeather publisher."""
+        errors = {}
+        if user_input is not None:
+            station_id = user_input[CONF_PWS_STATION_ID].strip()
+            station_key = user_input[CONF_PWS_STATION_KEY].strip()
+            if not station_id or not station_key:
+                errors["base"] = "invalid_pwsweather_credentials"
+            elif any(entry.data.get(CONF_PWS_STATION_ID) == station_id for entry in self._async_current_entries()):
+                return self.async_abort(reason="station_already_added")
+            else:
+                self._pws_setup_data = {**user_input, CONF_PWS_STATION_ID: station_id,
+                                        CONF_PWS_STATION_KEY: station_key, CONF_PLATFORMS: ["pwsweather"]}
+                return await self.async_step_pwsweather_measurements()
+        schema = vol.Schema({
+            vol.Required(CONF_PWS_STATION_ID): str,
+            vol.Required(CONF_PWS_STATION_KEY): str,
+            vol.Required(CONF_PWS_INTERVAL, default=5): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_INTERVAL)),
+        })
+        return self.async_show_form(step_id="pwsweather", data_schema=schema, errors=errors)
+
+    async def async_step_pwsweather_measurements(self, user_input=None):
+        if user_input is not None:
+            data = {**self._pws_setup_data, **user_input}
+            sid = data[CONF_PWS_STATION_ID]
+            await self.async_set_unique_id(f"pwsweather_{sid.lower()}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title=f"PWSWeather {sid}", data=data)
+        return self.async_show_form(step_id="pwsweather_measurements", data_schema=vol.Schema(
+            _sensor_schema({}, prefix="pws", selected_fields=PWSWEATHER_FIELDS)))
+
+    async def async_step_cwop(self, user_input=None):
+        """Configure CWOP APRS-IS station identity and location."""
+        errors = {}
+        if user_input is not None:
+            sid = user_input[CONF_CWOP_STATION_ID].strip().upper()
+            if not re.fullmatch(r"[A-Z]{2}\d{4}", sid):
+                errors["base"] = "invalid_cwop_station_id"
+            elif any(entry.data.get(CONF_CWOP_STATION_ID, "").upper() == sid for entry in self._async_current_entries()):
+                return self.async_abort(reason="station_already_added")
+            else:
+                self._cwop_setup_data = {**user_input, CONF_CWOP_STATION_ID: sid, CONF_PLATFORMS: ["cwop"]}
+                return await self.async_step_cwop_measurements()
+        schema = vol.Schema({
+            vol.Required(CONF_CWOP_STATION_ID): str,
+            vol.Required(CONF_CWOP_LATITUDE, default=self.hass.config.latitude): vol.All(vol.Coerce(float), vol.Range(min=-90, max=90)),
+            vol.Required(CONF_CWOP_LONGITUDE, default=self.hass.config.longitude): vol.All(vol.Coerce(float), vol.Range(min=-180, max=180)),
+            vol.Required(CONF_CWOP_INTERVAL, default=5): vol.All(vol.Coerce(int), vol.Range(min=5, max=MAX_INTERVAL)),
+        })
+        return self.async_show_form(step_id="cwop", data_schema=schema, errors=errors)
+
+    async def async_step_cwop_measurements(self, user_input=None):
+        if user_input is not None:
+            data = {**self._cwop_setup_data, **user_input}
+            sid = data[CONF_CWOP_STATION_ID]
+            await self.async_set_unique_id(f"cwop_{sid.lower()}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title=f"CWOP {sid}", data=data)
+        return self.async_show_form(step_id="cwop_measurements", data_schema=vol.Schema(
+            _sensor_schema({}, prefix="cwop", selected_fields=CWOP_FIELDS)))
 
     @staticmethod
     @callback
@@ -302,12 +372,14 @@ class OpenWeatherPublisherOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         current = {**self.config_entry.data, **self.config_entry.options}
         platforms = current.get(CONF_PLATFORMS) or ["openweather"]
-        platform = next((p for p in ("openweather", "weatherunderground", "windy", "weathercloud") if p in platforms), "openweather")
+        platform = next((p for p in ("openweather", "weatherunderground", "windy", "weathercloud", "pwsweather", "cwop") if p in platforms), "openweather")
         definitions = {
             "openweather": (CONF_INTERVAL, "ow", OPENWEATHER_FIELDS, 1),
             "weatherunderground": (CONF_WU_INTERVAL, "wu", WEATHER_UNDERGROUND_FIELDS, 1),
             "windy": (CONF_WINDY_INTERVAL, "windy", WINDY_FIELDS, 5),
-            "weathercloud": (CONF_WC_INTERVAL, "wc", WEATHERCLOUD_FIELDS, 1),
+            "weathercloud": (CONF_WC_INTERVAL, "wc", WEATHERCLOUD_FIELDS, 10),
+            "pwsweather": (CONF_PWS_INTERVAL, "pws", PWSWEATHER_FIELDS, 1),
+            "cwop": (CONF_CWOP_INTERVAL, "cwop", CWOP_FIELDS, 5),
         }
         interval_key, prefix, allowed, min_interval = definitions[platform]
         if user_input is not None:
